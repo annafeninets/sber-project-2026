@@ -1,0 +1,336 @@
+{
+  "search_metadata": {
+    "id": "search_mxzD17vdE2u7q2dAoklRw056",
+    "status": "Success",
+    "created_at": "2026-07-07T02:33:07Z",
+    "request_time_taken": 4.13,
+    "parsing_time_taken": 0.03,
+    "total_time_taken": 4.16,
+    "request_url": "https://www.bing.com/search?form=PERE&q=HTAP+database&cc=US",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_mxzD17vdE2u7q2dAoklRw056.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_mxzD17vdE2u7q2dAoklRw056"
+  },
+  "search_parameters": {
+    "engine": "bing",
+    "q": "HTAP database",
+    "device": "desktop",
+    "country_code": "US",
+    "language": "en"
+  },
+  "search_information": {
+    "query_displayed": "HTAP database",
+    "page": 1,
+    "detected_location": "Las Vegas, Nevada"
+  },
+  "ai_overview": {
+    "inline_video": {
+      "title": "GaussDB HTAP: Unified Real-Time Analytics for Modern Business Needs",
+      "link": "https://www.youtube.com/watch?v=x2tMHqKnCSQ",
+      "thumbnail": "https://thf.bing.com/th/id/OVP.BNomBmKrPLg6MnjmRtLoPQHgFo?w=200&h=200&c=7&rs=1&qlt=90&o=6&pid=1.7",
+      "duration": "05:34",
+      "date": "May 26, 2025",
+      "source": "YouTube",
+      "channel": "Huawei Cloud",
+      "views": "159.8K views",
+      "extracted_views": 159800
+    },
+    "web_results": [
+      {
+        "position": 1,
+        "title": "Beginner's Guide to HTAP Databases - SingleStore",
+        "link": "https://www.singlestore.com/blog/what-is-htap/",
+        "snippet": "HTAP, or hybrid transaction/analytics processing, combines transactions, such as updating a database, with analytics, such as finding likely sales prospects. An HTAP database supports both workloads in one database, providing speed and simplicity.",
+        "source": "SingleStore",
+        "source_icon": "https://thf.bing.com/th/id/ODF.f5Q2v-8Iso5ZX0BzBz1OCg?w=17&h=17&o=6&pid=1.2"
+      }
+    ],
+    "related_questions": [
+      {
+        "question": "What is a HTAP database?",
+        "answer": "HTAP is a term Gartner coined in 2014 to describe databases that handle both OLTP and OLAP workloads on the same data, in the same engine. An HTAP database promised to eliminate ETL by running real-time analytics directly on transactional data in a single system.",
+        "link": "https://clickhouse.com/resources/engineering/unifying-oltp-and-olap",
+        "source": "clickhouse.com"
+      }
+    ],
+    "related_queries": [
+      {
+        "query": "Databricks LTAP architecture benefits",
+        "link": "https://www.bing.com/copilotsearch?q=Databricks+LTAP+architecture+benefits&form=CSSANS"
+      },
+      {
+        "query": "Databricks LTAP use cases",
+        "link": "https://www.bing.com/copilotsearch?q=Databricks+LTAP+use+cases&form=CSSANS"
+      },
+      {
+        "query": "Lakehouse vs LTAP comparison",
+        "link": "https://www.bing.com/copilotsearch?q=Lakehouse+vs+LTAP+comparison&form=CSSANS"
+      }
+    ],
+    "text_blocks": [
+      {
+        "type": "header",
+        "answer": "HTAP Database",
+        "reference_indexes": [
+          0
+        ]
+      },
+      {
+        "type": "paragraph",
+        "answer": "Hybrid Transactional/Analytical Processing (HTAP) is an emerging application architecture that integrates both transactional and analytical processing within a single database system. This concept was introduced by Gartner Inc. in 2014 and aims to \"break the wall\" between transaction processing and analytics, enabling real-time decision-making."
+      },
+      {
+        "type": "paragraph",
+        "answer": "Key Principles"
+      },
+      {
+        "type": "paragraph",
+        "answer": "HTAP allows advanced analytics to be run in real-time on \"in-flight\" transaction data, providing an architecture that empowers users to respond more effectively to business moments. Traditional application architectures separated transactional and analytical systems, leading to delays in data analysis. HTAP addresses this issue by eliminating the need for multiple copies of the same data and the requirement for data to be offloaded from operational databases to data warehouses via ETL processes."
+      },
+      {
+        "type": "paragraph",
+        "answer": "Advantages"
+      },
+      {
+        "type": "ordered_list",
+        "items": [
+          {
+            "type": "paragraph",
+            "answer": "Real-Time Decision Making: HTAP enables more informed and real-time decision-making by allowing advanced analytics on live transaction data."
+          },
+          {
+            "type": "paragraph",
+            "answer": "Reduced Latency: It eliminates the need for ETL processes, reducing the latency in data analysis."
+          },
+          {
+            "type": "paragraph",
+            "answer": "Unified Database: HTAP operates on the same database for both transactional and analytical workloads, simplifying the architecture."
+          }
+        ]
+      }
+    ],
+    "markdown": "## HTAP Database [0](https://en.wikipedia.org/wiki/Hybrid_transactional/analytical_processing)\n\nHybrid Transactional/Analytical Processing (HTAP) is an emerging application architecture that integrates both transactional and analytical processing within a single database system. This concept was introduced by Gartner Inc. in 2014 and aims to \"break the wall\" between transaction processing and analytics, enabling real-time decision-making.\n\nKey Principles\n\nHTAP allows advanced analytics to be run in real-time on \"in-flight\" transaction data, providing an architecture that empowers users to respond more effectively to business moments. Traditional application architectures separated transactional and analytical systems, leading to delays in data analysis. HTAP addresses this issue by eliminating the need for multiple copies of the same data and the requirement for data to be offloaded from operational databases to data warehouses via ETL processes.\n\nAdvantages\n\n1. Real-Time Decision Making: HTAP enables more informed and real-time decision-making by allowing advanced analytics on live transaction data.\n2. Reduced Latency: It eliminates the need for ETL processes, reducing the latency in data analysis.\n3. Unified Database: HTAP operates on the same database for both transactional and analytical workloads, simplifying the architecture.\n\n[[0] - Hybrid transactional/analytical processing - Wikipedia](https://en.wikipedia.org/wiki/Hybrid_transactional/analytical_processing)",
+    "reference_links": [
+      {
+        "index": 0,
+        "title": "Hybrid transactional/analytical processing - Wikipedia",
+        "link": "https://en.wikipedia.org/wiki/Hybrid_transactional/analytical_processing",
+        "displayed_link": "https://en.wikipedia.org/wiki/Hybrid_transactional/analytical_processing"
+      }
+    ]
+  },
+  "ads": [
+    {
+      "position": 1,
+      "block_position": "bottom",
+      "title": "Top 10 Database Mgmt Systems | Free List of the Top Products",
+      "link": "https://www.capterra.com/msnclick?url=it-management-software&headline=Database%20Management%20Systems&compare_slp=true&ptype=bing&account_campaign_id=698135535&account_adgroup_id=1246847488724420&target=data%20base%20management%20system&ad_id=&matchtype=p&utm_source=ps-bing&utm_medium=ppc&utm_campaign=:1:CAP:2:COM:3:All:4:US:5:BAU:6:SOF:7:Desktop:8:BR:9:IT_Management&network=o&msclkid=1c878627c9611956b9b9ec6bac04ed16",
+      "source": "Capterra",
+      "displayed_link": "https://www.capterra.com › Database-Mgmt › Free-List",
+      "tracking_link": "https://www.bing.com/aclk?ld=e8fLIm0n4GCHWpaal-BR_aWTVUCUzpMsbLXqdCTE2b2HgZLkOPXQsrEEnmiZMx5iLuIcOWkRTxlCwYIp9guqNZ1hvk-ClcwqECvcbF2uYmikgd_GNssUQwT3-CTwpQ1eHvsKaOEcCZdoglVlkOHbAYxnB8-yXUgCDcXvhINUAUDERUHZw-nJ_u8xM8yRmADmZdAj2ZpZRrS7vIAzrSUw1WvEZ5QEw&u=aHR0cHMlM2ElMmYlMmZ3d3cuY2FwdGVycmEuY29tJTJmbXNuY2xpY2slM2Z1cmwlM2RpdC1tYW5hZ2VtZW50LXNvZnR3YXJlJTI2aGVhZGxpbmUlM2REYXRhYmFzZSUyNTIwTWFuYWdlbWVudCUyNTIwU3lzdGVtcyUyNmNvbXBhcmVfc2xwJTNkdHJ1ZSUyNnB0eXBlJTNkYmluZyUyNmFjY291bnRfY2FtcGFpZ25faWQlM2Q2OTgxMzU1MzUlMjZhY2NvdW50X2FkZ3JvdXBfaWQlM2QxMjQ2ODQ3NDg4NzI0NDIwJTI2dGFyZ2V0JTNkZGF0YSUyNTIwYmFzZSUyNTIwbWFuYWdlbWVudCUyNTIwc3lzdGVtJTI2YWRfaWQlM2QlMjZtYXRjaHR5cGUlM2RwJTI2dXRtX3NvdXJjZSUzZHBzLWJpbmclMjZ1dG1fbWVkaXVtJTNkcHBjJTI2dXRtX2NhbXBhaWduJTNkJTNhMSUzYUNBUCUzYTIlM2FDT00lM2EzJTNhQWxsJTNhNCUzYVVTJTNhNSUzYUJBVSUzYTYlM2FTT0YlM2E3JTNhRGVza3RvcCUzYTglM2FCUiUzYTklM2FJVF9NYW5hZ2VtZW50JTI2bmV0d29yayUzZG8lMjZtc2Nsa2lkJTNkMWM4Nzg2MjdjOTYxMTk1NmI5YjllYzZiYWMwNGVkMTY&rlid=1c878627c9611956b9b9ec6bac04ed16&ntb=1",
+      "snippet": "SponsoredEasily Find The Database Management Systems You're Looking For w/ Our Comparison Grid. Find the Best Database Management Systems That Will Help You Do, What You Do, Better.",
+      "assets": {
+        "extensions": [
+          "Site visitors: Over 100K in the past month",
+          "1,000+ Categories · Latest Industry Research · Trusted by Millions",
+          "\"Well it's too much splendid and useful too\" - from consumer review"
+        ]
+      }
+    }
+  ],
+  "organic_results": [
+    {
+      "position": 1,
+      "title": "Hybrid transactional/analytical processing - Wikipedia",
+      "source": "Wikipedia",
+      "link": "https://en.wikipedia.org/wiki/Hybrid_transactional/analytical_processing",
+      "domain": "www.bing.com",
+      "displayed_link": "https://en.wikipedia.org › wiki › Hybrid_transactional › analytical_processing",
+      "snippet": "Most applications of HTAP are enabled by in-memory technologies that can process a high volume of transactions and offer features such as forecasting and simulations. New HTAP technologies use …",
+      "favicon": "https://thf.bing.com/th/id/ODF.INhCOd4qElPoejfhZYl17A?w=32&h=32&qlt=90&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 2,
+      "title": "Beginner's Guide to HTAP Databases - SingleStore",
+      "source": "SingleStore",
+      "link": "https://www.singlestore.com/blog/what-is-htap/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://www.singlestore.com › blog › what-is-htap",
+      "snippet": "HTAP has many benefits. HTAP creates a simpler architecture, because two separate types of databases, as well as the ETL process, are replaced by a single database. And data copies are eliminated. Instead of data being stored in OLTP, for transactions, then being copied to OLAP – perhaps multiple times – for analytics, a single source of truth resi...",
+      "favicon": "https://thf.bing.com/th/id/ODF.f5Q2v-8Iso5ZX0BzBz1OCg?w=32&h=32&qlt=91&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 3,
+      "title": "Best HTAP Databases in 2026 - TiDB - pingcap.com",
+      "source": "PingCAP",
+      "link": "https://www.pingcap.com/compare/htap-database/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://www.pingcap.com › compare › htap-database",
+      "snippet": "Compare the best htap database options for real-time analytics, OLTP, and scale. See which platforms fit hybrid workloads best.",
+      "favicon": "https://thf.bing.com/th/id/ODF.nhkxTQYLJDhDYvoAB1jY2A?w=32&h=32&qlt=92&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 4,
+      "title": "HTAP Demystified: Defining a Modern Data Architecture - PingCAP",
+      "source": "PingCAP",
+      "link": "https://www.pingcap.com/blog/htap-demystified-defining-modern-data-architecture-tidb/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://www.pingcap.com › blog › htap-demystified...",
+      "snippet": "A Hybrid Transactional and Analytical Processing (HTAP) database can process OLTP and OLAP workloads in the same architecture without the workloads interfering with each other.",
+      "date": "Jun 23, 2022",
+      "favicon": "https://thf.bing.com/th/id/ODF.nhkxTQYLJDhDYvoAB1jY2A?w=32&h=32&qlt=93&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 5,
+      "title": "[2404.15670] HTAP Databases: A Survey - arXiv.org",
+      "source": "arXiv.org",
+      "link": "https://arxiv.org/abs/2404.15670",
+      "domain": "www.bing.com",
+      "displayed_link": "https://arxiv.org › abs",
+      "snippet": "Since Gartner coined the term, Hybrid Transactional and Analytical Processing (HTAP), numerous HTAP databases have been proposed to combine transactions with analytics in order to …",
+      "rich_snippet": {
+        "extensions": [
+          "Cite as: arXiv:2404.15670 [cs.DB]",
+          "Subjects: Databases (cs.DB)"
+        ]
+      },
+      "date": "Apr 24, 2024",
+      "favicon": "https://thf.bing.com/th/id/ODF.dp9T8NNxhhWmA5ThJ5khFg?w=32&h=32&qlt=94&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 6,
+      "title": "Unifying OLTP and OLAP: HTAP databases, zero-ETL, and best-of …",
+      "source": "ClickHouse",
+      "link": "https://clickhouse.com/resources/engineering/unifying-oltp-and-olap",
+      "domain": "www.bing.com",
+      "displayed_link": "https://clickhouse.com › resources › engineering › unifying-oltp-and-olap",
+      "snippet": "HTAP is a term Gartner coined in 2014 to describe databases that handle both OLTP and OLAP workloads on the same data, in the same engine. An HTAP database promised to eliminate ETL by …",
+      "date": "Mar 29, 2026",
+      "favicon": "https://thf.bing.com/th/id/ODF.n3pDfiDICK1tEGkpwW3zuA?w=32&h=32&qlt=95&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 7,
+      "title": "HTAP Databases: What is New and What is Next - ACM Digital Library",
+      "source": "ACM Digital Library",
+      "link": "https://dl.acm.org/doi/10.1145/3514221.3522565",
+      "domain": "www.bing.com",
+      "displayed_link": "https://dl.acm.org › doi",
+      "snippet": "In this tutorial, we offer a comprehensive survey of HTAP databases. We introduce a taxonomy of state-of-the-art HTAP databases according to their storage strategies and architectures.",
+      "date": "Jun 11, 2022",
+      "favicon": "https://thf.bing.com/th/id/ODF.9LBidlgnx6ZH33c6DX-uoQ?w=32&h=32&qlt=96&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 8,
+      "title": "Databricks Launches LTAP: The First Lake Transactional/Analytical ...",
+      "source": "Databricks",
+      "link": "https://www.databricks.com/company/newsroom/press-releases/databricks-launches-ltap-first-lake-transactionalanalytical",
+      "domain": "www.bing.com",
+      "displayed_link": "https://www.databricks.com › company › newsroom › press...",
+      "snippet": "HTAP promised to unify transactional and analytical data in a single engine, but collapsed workload isolation in the process, compromised performance for both, and left organizations with a …",
+      "date": "Jun 16, 2026",
+      "favicon": "https://thf.bing.com/th/id/ODF.pp_XrYgN_nNYAvR2l_cMTw?w=32&h=32&qlt=97&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 9,
+      "title": "HTAP Databases: A Survey - arXiv.org",
+      "source": "arXiv.org",
+      "link": "https://arxiv.org/html/2404.15670v1",
+      "domain": "www.bing.com",
+      "displayed_link": "https://arxiv.org › html",
+      "snippet": "Since Gartner coined the term, Hybrid Transactional and Analytical Processing (HTAP), numerous HTAP databases have been proposed to combine transactions with analytics in order to enable real-time data …",
+      "favicon": "https://thf.bing.com/th/id/ODF.dp9T8NNxhhWmA5ThJ5khFg?w=32&h=32&qlt=98&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 10,
+      "title": "Unlocking the Potential and Power of HTAP Databases - Data-Sleek",
+      "source": "data-sleek.com",
+      "link": "https://data-sleek.com/blog/htap-databases/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://data-sleek.com › blog › htap-databases",
+      "snippet": "In this blog post, we’ll dive deep into the world of HTAP databases, exploring their hybrid nature, the advantages of adopting them, their key features, and how to integrate them into your data …",
+      "date": "Aug 22, 2023",
+      "favicon": "https://thf.bing.com/th/id/ODF.ckdOQoflQ_qXL4SODAdVow?w=32&h=32&qlt=99&pcl=fffffa&o=6&pid=1.2"
+    }
+  ],
+  "related_searches": [
+    {
+      "query": "health technology assessment hta database",
+      "link": "https://www.bing.com/ck/a?!&&p=162f7bde9a4d5d14470ac2a3e8f45a64fd2cd5c15d535fb62d3d1a4d44d77889JmltdHM9MTc4MzI5NjAwMA&ptn=3&ver=2&hsh=4&fclid=092103f0-7472-6978-1e66-147f75026822&u=a1L3NlYXJjaD9xPWhlYWx0aCt0ZWNobm9sb2d5K2Fzc2Vzc21lbnQraHRhK2RhdGFiYXNlJkZPUk09UVNSRTE&ntb=1"
+    },
+    {
+      "query": "htap database benefits",
+      "link": "https://www.bing.com/ck/a?!&&p=030f8989bbfa6d0f2986b626b63ead3cad53a1ca2f57e955b379a669362154e6JmltdHM9MTc4MzI5NjAwMA&ptn=3&ver=2&hsh=4&fclid=092103f0-7472-6978-1e66-147f75026822&u=a1L3NlYXJjaD9xPWh0YXArZGF0YWJhc2UrYmVuZWZpdHMmRk9STT1RU1JFMg&ntb=1"
+    },
+    {
+      "query": "international hta database inahta",
+      "link": "https://www.bing.com/ck/a?!&&p=8984f4e08e1059c364293f5dc257a547f998be7949e0023bb27df12aea7e628cJmltdHM9MTc4MzI5NjAwMA&ptn=3&ver=2&hsh=4&fclid=092103f0-7472-6978-1e66-147f75026822&u=a1L3NlYXJjaD9xPWludGVybmF0aW9uYWwraHRhK2RhdGFiYXNlK2luYWh0YSZGT1JNPVFTUkUz&ntb=1"
+    },
+    {
+      "query": "dahta database",
+      "link": "https://www.bing.com/ck/a?!&&p=fd45a9ad603107234d293eafb56fb33cfb074259e5b598285cbfc3f0e2189219JmltdHM9MTc4MzI5NjAwMA&ptn=3&ver=2&hsh=4&fclid=092103f0-7472-6978-1e66-147f75026822&u=a1L3NlYXJjaD9xPWRhaHRhK2RhdGFiYXNlJkZPUk09UVNSRTQ&ntb=1"
+    },
+    {
+      "query": "hta lookup",
+      "link": "https://www.bing.com/ck/a?!&&p=e384103bf100e5dc441155c30442c463e1a1a16377dde8349c65177c76272a92JmltdHM9MTc4MzI5NjAwMA&ptn=3&ver=2&hsh=4&fclid=092103f0-7472-6978-1e66-147f75026822&u=a1L3NlYXJjaD9xPWh0YStsb29rdXAmRk9STT1RU1JFNQ&ntb=1"
+    },
+    {
+      "query": "hta framework",
+      "link": "https://www.bing.com/ck/a?!&&p=bca681d071a80fc2ac2f36db77e01846f724355c0e969b966d8943fc93adbf6eJmltdHM9MTc4MzI5NjAwMA&ptn=3&ver=2&hsh=4&fclid=092103f0-7472-6978-1e66-147f75026822&u=a1L3NlYXJjaD9xPWh0YStmcmFtZXdvcmsmRk9STT1RU1JFNg&ntb=1"
+    },
+    {
+      "query": "international hta database",
+      "link": "https://www.bing.com/ck/a?!&&p=54b04233eb7c241867c5ef7f4c581939fe194ba3a2fe892e0eccf68d3dddef80JmltdHM9MTc4MzI5NjAwMA&ptn=3&ver=2&hsh=4&fclid=092103f0-7472-6978-1e66-147f75026822&u=a1L3NlYXJjaD9xPWludGVybmF0aW9uYWwraHRhK2RhdGFiYXNlJkZPUk09UVNSRTc&ntb=1"
+    },
+    {
+      "query": "types of hta",
+      "link": "https://www.bing.com/ck/a?!&&p=dcf88ea5cd89fb23b8120b660727daf7e9db19dbd958337a30ee5621e8573351JmltdHM9MTc4MzI5NjAwMA&ptn=3&ver=2&hsh=4&fclid=092103f0-7472-6978-1e66-147f75026822&u=a1L3NlYXJjaD9xPXR5cGVzK29mK2h0YSZGT1JNPVFTUkU4&ntb=1"
+    }
+  ],
+  "inline_videos": [
+    {
+      "position": 1,
+      "title": "HTAP Technology Explained: TiDB's Hybrid Transactional/Analytical Processing",
+      "link": "https://www.youtube.com/watch?v=QWM0Tn_819Y",
+      "video_link": "https://thf.bing.com/th/id/OM2.ix0DGXsGbLKFlA_1778549580?pid=1.7",
+      "source": "YouTube",
+      "channel": "TiDB Learning",
+      "is_adult": "false",
+      "views": 36,
+      "duration": "11:35",
+      "date": "4 months ago",
+      "thumbnail": "https://thf.bing.com/th/id/OVP.mUy1Prul-5LGq43WktYtmgEsDh?w=233&h=131&c=8&rs=1&qlt=90&o=6&pid=1.7"
+    },
+    {
+      "position": 2,
+      "title": "How TaurusDB HTAP Enhances the Efficiency of Complex Queries and Report Generation",
+      "link": "https://www.youtube.com/watch?v=XKnLri4HNXE",
+      "source": "YouTube",
+      "channel": "Huawei Cloud",
+      "is_adult": "false",
+      "views": 9900,
+      "duration": "3:35",
+      "date": "5 months ago",
+      "thumbnail": "https://thf.bing.com/th/id/OVP.7bS6gA3VsdHoOivv4mZIFAEsDh?w=233&h=131&c=8&rs=1&qlt=90&o=6&pid=1.7"
+    },
+    {
+      "position": 3,
+      "title": "How the Health Technology Access Programme (HTAP) operates?",
+      "link": "https://www.youtube.com/watch?v=F-McTG-6Ejg",
+      "video_link": "https://thf.bing.com/th/id/OM1.veAm10Oxy1_y0g_1777872296?pid=1.7",
+      "source": "YouTube",
+      "channel": "World Health Organization (WHO)",
+      "is_adult": "false",
+      "views": 1600,
+      "duration": "3:32",
+      "date": "4 months ago",
+      "thumbnail": "https://thf.bing.com/th/id/OVP.2oTyZkGUVS6CeTXecr_hXAEsDh?w=233&h=131&c=8&rs=1&qlt=90&o=6&pid=1.7"
+    }
+  ],
+  "pagination": {
+    "current": 1,
+    "next": "https://www.bing.com/search?qs=n&cc=US&q=HTAP+database&rdr=1&rdrig=7A3355361B944CF48A96E82EF47F65E2&FPIG=639183F4785C4081AA9550C266FA6DFB&first=11&FORM=PORE",
+    "other_pages": {
+      "2": "https://www.bing.com/search?qs=n&cc=US&q=HTAP+database&rdr=1&rdrig=7A3355361B944CF48A96E82EF47F65E2&FPIG=639183F4785C4081AA9550C266FA6DFB&first=11&FORM=PERE",
+      "3": "https://www.bing.com/search?qs=n&cc=US&q=HTAP+database&rdr=1&rdrig=7A3355361B944CF48A96E82EF47F65E2&FPIG=639183F4785C4081AA9550C266FA6DFB&first=21&FORM=PERE1"
+    }
+  }
+}

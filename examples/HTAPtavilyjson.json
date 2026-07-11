@@ -1,0 +1,90 @@
+{
+  "query": "HTAP database",
+  "follow_up_questions": null,
+  "answer": null,
+  "images": [],
+  "results": [
+    {
+      "url": "https://github.com/alibaba/neug",
+      "title": "GitHub - alibaba/neug: High-performance embedded graph database for analytics and real-time transactions · GitHub",
+      "content": "## Latest commit\n\n## History\n\n## Repository files navigation\n\nNeuG\n  \nA Graph Database for HTAP Workloads  \n  \nNeuG Test (Linux)\nNeuG Wheel Packaging\nNeuG Documentation\nCoverage\nDiscord\nTwitter\n\nNeuG\nNeuG Test (Linux)\nNeuG Wheel Packaging\nNeuG Documentation\nCoverage\nDiscord\nTwitter\n\nNeuG (pronounced \"new-gee\") is a graph database for HTAP (Hybrid Transactional/Analytical Processing) workloads. It provides two modes that you can switch between based on your needs:\n\nFor more information, please refer to the NeuG documentation.\n\n## News\n\n`COPY TEMP`\n`LOAD FROM`\n\n## Installation\n\nThe packages work on Linux, macOS, and Windows (via WSL2). For more detailed instructions (including C++ from source), see the installation guide.\n\n## Quick Example\n\n## Development & Contributing [...] ### Contributing\n\n### Security policy\n\n### Uh oh!\n\nThere was an error while loading. Please reload this page.\n\nThere was an error while loading. Please reload this page.\n\n### Stars\n\n### Watchers\n\n### Forks\n\n## Releases 2\n\n## Packages 0\n\n### Uh oh!\n\nThere was an error while loading. Please reload this page.\n\nThere was an error while loading. Please reload this page.\n\n### Uh oh!\n\nThere was an error while loading. Please reload this page.\n\nThere was an error while loading. Please reload this page.\n\n## Contributors\n\n### Uh oh!\n\nThere was an error while loading. Please reload this page.\n\nThere was an error while loading. Please reload this page.\n\n## Languages\n\n## Footer\n\n### Footer navigation [...] | Name | | Name | Last commit message | Last commit date |\n ---  --- \n| Latest commit   History274 Commits   274 Commits | | |\n| .cursor/skills | | .cursor/skills |  |  |\n| .devcontainer | | .devcontainer |  |  |\n| .github | | .github |  |  |\n| .specify | | .specify |  |  |\n| benchmark/interactive | | benchmark/interactive |  |  |\n| bin | | bin |  |  |\n| cmake | | cmake |  |  |\n| doc | | doc |  |  |\n| docker | | docker |  |  |\n| example\\_dataset | | example\\_dataset |  |  |\n| examples | | examples |  |  |\n| extension | | extension |  |  |\n| img | | img |  |  |\n| include/neug | | include/neug |  |  |\n| pre-commit | | pre-commit |  |  |\n| proto | | proto |  |  |\n| scripts | | scripts |  |  |\n| skills/codegraph | | skills/codegraph |  |  |\n| specs | | specs |  |  |\n| src | | src |  |  |",
+      "score": 0.7230167,
+      "raw_content": null,
+      "favicon": "https://github.githubassets.com/favicons/favicon.svg"
+    },
+    {
+      "url": "https://www.facebook.com/HuaweiCloudAPAC/videos/huawei-cloud-taurusdb-offers-hybrid-transactional-and-analytical-processing-htap/2138984303334157",
+      "title": "Huawei Cloud TaurusDB offers Hybrid Transactional and Analytical ...",
+      "content": "Huawei Cloud TaurusDB offers Hybrid Transactional and Analytical Processing (HTAP) data architecture, using a column-based storage engine and Single",
+      "score": 0.65676886,
+      "raw_content": null,
+      "favicon": "https://z-m-static.xx.fbcdn.net/rsrc.php/yj/r/rvjuhHLwc7B.ico"
+    },
+    {
+      "url": "https://x.com/Applsci/status/2072524937093652769",
+      "title": "Where AI meets Databases: Shape the future of data infrastructure ...",
+      "content": "This collection explores the mutual empowerment of AI and database research, HTAP Databases 🔗 … scale data across industries.",
+      "score": 0.6002124,
+      "raw_content": null,
+      "favicon": "https://abs.twimg.com/favicons/twitter.3.ico"
+    },
+    {
+      "url": "https://www.youtube.com/watch?v=95_mPjt_Ucc",
+      "title": "YonData: AI Data Platform | ChatBI, HTAP Analytics & Second-Level ...",
+      "content": "HTAP unified data warehouse: combines transactional and analytical processing on a single platform · In-database stream computing engine: real-time data",
+      "score": 0.5654673,
+      "raw_content": null,
+      "favicon": "https://www.youtube.com/s/desktop/6740ecb6/img/favicon_144x144.png"
+    },
+    {
+      "url": "https://1bench.dev/databases/relational",
+      "title": "154+ Relational Databases Ranked & Compared (Jul 2026)",
+      "content": "Analytics·2013·proprietary\n\n73\n\nAntDB\n\nAntDB\n\nChinese distributed HTAP database serving telecom-scale workloads with hyper-converged multi-engine architecture\n\nMulti-Model·Apache-2.0·2014·C\n\n—\n\n—\n\n—\n\n—\n\n73AntDB\n\nAntDB\n\nChinese distributed HTAP database serving telecom-scale workloads with hyper-converged multi-engine architecture\n\nMulti-Model·2014·Apache-2.0·C\n\n74\n\nBrytlyt\n\nBrytlytP\n\nGPU-accelerated analytics database built on PostgreSQL for millisecond queries on billions of rows\n\nAnalytics·proprietary·2016·C++, C\n\n—\n\n—\n\n—\n\n—\n\n74Brytlyt\n\nBrytlyt\n\nGPU-accelerated analytics database built on PostgreSQL for millisecond queries on billions of rows\n\nAnalytics·2016·proprietary·C++, C\n\n75\n\nCubicWeb\n\nCubicWeb\n\nSemantic web application framework with RQL query language and reusable data cubes [...] Relational·Apache-2.0·2008·C, C++, Java\n\n286\n\n0\n\n+1\n\ntoday\n\n54CUBRID\n\nCUBRID\n\n286+1 30d\n\nOpen-source object-relational DBMS optimized for web applications with high availability clustering\n\nRelational·2008·Apache-2.0·C, C++, Java\n\n55\n\nOpenTenBase\n\nOpenTenBase\n\nEnterprise-level distributed HTAP database based on PostgreSQL for hybrid transactional and analytical workloads\n\nRelational·BSD-3-Clause·2019·C\n\n252\n\n+9\n\n+54\n\n5mo\n\n55OpenTenBase\n\nOpenTenBase\n\n252+54 30d\n\nEnterprise-level distributed HTAP database based on PostgreSQL for hybrid transactional and analytical workloads\n\nRelational·2019·BSD-3-Clause·C\n\n56\n\nH2GIS\n\nH2GIS\n\nSpatial extension for the H2 database bringing PostGIS-style geospatial capabilities to embedded Java apps\n\nRelational·LGPL-3.0·2014·Java\n\n219\n\n+1\n\n+1\n\n4d\n\n56H2GIS [...] Relational·LGPL-3.0·2014·Java\n\n219\n\n+1\n\n+1\n\n4d\n\n56H2GIS\n\nH2GIS\n\n219+1 30d\n\nSpatial extension for the H2 database bringing PostGIS-style geospatial capabilities to embedded Java apps\n\nRelational·2014·LGPL-3.0·Java\n\n57\n\nSplice Machine\n\nSplice Machine\n\nDual-engine HTAP database combining HBase transactions with Spark analytics and ANSI SQL\n\nRelational·AGPL-3.0·2014·Java, Scala\n\n172\n\n0\n\n—\n\n2y\n\n57Splice Machine\n\nSplice Machine\n\n172\n\nDual-engine HTAP database combining HBase transactions with Spark analytics and ANSI SQL\n\nRelational·2014·AGPL-3.0·Java, Scala\n\n58\n\nEdgelessDB\n\nEdgelessDB\n\nMySQL-compatible database for confidential computing running entirely inside secure SGX enclaves\n\nRelational·GPL-2.0·2021·Go, C++\n\n167\n\n0\n\n0\n\n3y\n\n58EdgelessDB\n\nEdgelessDB\n\n1670 30d",
+      "score": 0.564027,
+      "raw_content": null,
+      "favicon": "https://1bench.dev/favicon.ico?favicon.9638525a.ico"
+    },
+    {
+      "url": "https://medium.com/@sudarshan-koirala/what-is-ltap-databricks-rethinks-the-database-from-storage-up-4f4da7dd2244",
+      "title": "What Is LTAP? Databricks Rethinks the Database From Storage Up",
+      "content": "HTAP (hybrid transactional/analytical processing) tried to do it by building a single engine for both jobs. It never really caught on,",
+      "score": 0.54840803,
+      "raw_content": null,
+      "favicon": "https://medium.com/favicon.ico"
+    },
+    {
+      "url": "https://www.reddit.com/r/Database/comments/1unzlw1/technical_article_on_ltap",
+      "title": "Technical article on LTAP : r/Database - Reddit",
+      "content": "This is HTAP...and. They dub it Lake-TAP as opposed to HTAP. You store your data in Postgres but the source of truth is stored in Iceberg/Parquet on S3. That",
+      "score": 0.52962893,
+      "raw_content": null,
+      "favicon": "https://www.redditstatic.com/shreddit/assets/favicon/152x152.png"
+    },
+    {
+      "url": "https://regatta.dev/blog/databricks-ltap-storage-unification-is-not-enough",
+      "title": "Databricks LTAP and the Unfinished Problem of Unified Data",
+      "content": "## Why HTAP Has Fallen Short (so far): Two engines in conflict\n\nThe HTAP premise is a single system that could handle transactions, analytics, and semantic workloads without moving data between them. The problem is complex. OLTP workloads require low-latency random I/O for point reads and writes. OLAP workloads require high-throughput sequential scans across large data sets. Vector workloads require approximate nearest-neighbor search across high-dimensional embeddings. Putting any two of these on the same compute engine creates resource contention. Putting all three on the same engine exasperates this challenge. [...] Further, OLTP requires data-layouts that will provide optimal good performance for transactions, and a variety of alternative data-layouts chosen by HTAP databases for analytics don’t work well for OLTP. The “transformation” of the data is a challenge, especially when you want the OLAP data to be completely current.\n\nZero-ETL approaches and CDC pipelines were attempts to hide that contention by keeping separate systems but reducing the friction between them. Snowflake recently announced version of this solution. They don’t solve the underlying problem, they simply move it.\n\n## Databricks LTAP is not HTAP [...] ## Databricks LTAP is not HTAP\n\nLTAP takes a slightly different approach to HTAP but still doesn't address the combined engine challenge. Rather than forcing both workloads into a single execution engine, it keeps them separate: Postgres handles transactions, Spark and the Lakehouse handle analytics. What changes is the storage layer. The OLTP layer will “copy on write” and use buffers between it and the OLAP storage to eventually push data to the warehouse.\n\n## Can LTAP Actually Run Complex Analytics and Transactions at Once?\n\nThe answer to this question lies in the detail of this implementation and the Databricks announcement does not fully answer.",
+      "score": 0.49157855,
+      "raw_content": null,
+      "favicon": "https://regatta.dev/wp-content/uploads/2023/10/cropped-Regatta-Favicon-32x32.png"
+    },
+    {
+      "url": "https://cloud.google.com/blog/products/databases/alloydb-omni-secure-hybrid-database-modernization-for-finance",
+      "title": "AlloyDB Omni: Secure, hybrid database modernization for finance",
+      "content": "Shattering the PostgreSQL performance ceiling: While standard PostgreSQL is highly trusted, high-concurrency financial workloads often hit a scaling wall. AlloyDB Omni breaks through these limits directly on your local hardware:\n\nSuperior transactional scalability: Delivers up to 2x faster transaction processing than standard PostgreSQL, ensuring payment processing and high-frequency trading ledgers maintain ultra-low latency even during volatile operational spikes.\n\nReal-time analytics (HTAP): An intelligent, built-in columnar engine accelerates analytical queries by up to 100x. This enables instant, local business intelligence and reporting directly on live transactional data without the latency of moving it to a warehouse. [...] Secure, local AI transformation: Build fraud detection, risk modeling, or semantic search applications locally. AlloyDB Omni includes integrated AlloyDB AI vector capabilities—featuring a ScaNN index that is up to 10x faster and 4x more memory efficient than standard PostgreSQL's HNSW index. This allows you to scale generative AI apps while keeping sensitive financial data and foundation models strictly within your secured infrastructure boundaries.\n\n### Enterprise-grade security and compliance\n\nSecurity cannot be an afterthought. We built AlloyDB Omni to exceed the rigorous standards of the finance industry, offering a hardened posture out of the box. AlloyDB includes: [...] The \"insights gap\" in real-time operations: While agile fintech upstarts launch with flexible, cloud-native architectures, traditional firms struggle to turn vast data reserves into actionable intelligence. Their data is trapped in legacy environments that hit a performance ceiling during peak market volatility, leaving an investment firm struggling to scale its high-frequency trading ledgers when standard PostgreSQL or legacy systems max out.\n\nAs the industry enters the era of Agentic AI — where autonomous AI agents handle complex workflows like real-time risk assessment and automated trading — financial services firms must adopt a fundamentally new database strategy.",
+      "score": 0.44116792,
+      "raw_content": null,
+      "favicon": "https://cloud.google.com/favicon.ico"
+    },
+    {
+      "url": "https://www.linkedin.com/posts/mateizaharia_from-monolith-to-lakebase-to-ltap-rethinking-activity-7478113058238775297-_hgG",
+      "title": "LTAP vs CDC and HTAP: What's the difference | Matei Zaharia posted on the topic | LinkedIn",
+      "content": "Agree & Join LinkedIn\n\nBy clicking Continue to join or sign in, you agree to LinkedIn’s User Agreement, Privacy Policy, and Cookie Policy.\n\n# LTAP vs CDC and HTAP: What's the difference\n\nView profile for Matei Zaharia\n\nAfter we announced LTAP, a lot of folks seem to be saying it’s just mirroring or CDC, the legacy approaches for bringing online data into data warehouses. It’s neither, it really is two engines running against the same copy of the data (Postgres and DBSQL). This is also what makes it different from HTAP, which required a single new engine to handle both workloads and sacrificed compatibility. Read Reynold’s detailed post on how it works!\n\nView profile for Reynold Xin [...] From monolith to Lakebase to LTAP: rethinking the database from storage up\n\nTo view or add a comment, sign in\n\nView profile for YongSheng Huang\n\ngreat thought piece on LTAP, which signifies the dawn of a new era for database technology stack ! it changes how we think about storage, compute, analytics, data productization, and (don't forget) dev/op processes. It also gets your database / platform closer to being AI Agentic-native !\n\nView profile for Reynold Xin\n\nCofounder, Databricks [...] My goal was to make it readable by anyone curious about how these systems work, not just database and storage experts. That turned out to be a lot more challenging than I first thought. Database storage is one of the most complex areas in computer science (the ARIES paper cited in blog was the hardest paper I personally ever had to read). The first draft had too little detail and I couldn't land the ideas. The second had too much and I'd lost anyone who isn't already a storage expert. This is the third draft, and I'd love feedback on whether the depth feels right.",
+      "score": 0.35046637,
+      "raw_content": null,
+      "favicon": "https://static.licdn.com/aero-v1/sc/h/al2o9zrvru7aqj8e1x2rzsrca"
+    }
+  ],
+  "response_time": 4.45,
+  "request_id": "4938535e-4007-444f-8d4f-0354a86858f8"
+}

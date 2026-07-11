@@ -1,0 +1,54 @@
+{
+  "articles": [
+    {
+      "title": "OpenAI releases a new model for developers",
+      "url": "https://example.com/openai-new-model-1",
+      "source": "Tech Daily",
+      "published_at": "2026-07-10T09:00:00Z",
+      "language": "en",
+      "description": "OpenAI introduced a new model aimed at software developers and enterprise users."
+    },
+    {
+      "title": "OpenAI launches updated API model",
+      "url": "https://example.com/openai-new-model-2",
+      "source": "AI Wire",
+      "published_at": "2026-07-10T10:15:00Z",
+      "language": "en",
+      "text": "OpenAI announced availability of a new API model. The company says the model is designed for coding, analysis, and agent workflows."
+    },
+    {
+      "title": "Developers get access to OpenAI's latest model",
+      "url": "https://example.com/openai-new-model-3",
+      "source": "Dev News",
+      "published_at": "2026-07-10T11:30:00Z",
+      "language": "en",
+      "description": "The new OpenAI model is now available through the API for developers."
+    },
+    {
+      "title": "NVIDIA presents a new AI chip for data centers",
+      "url": "https://example.com/nvidia-chip-1",
+      "source": "Hardware Times",
+      "published_at": "2026-07-09T14:00:00Z",
+      "language": "en",
+      "text": "NVIDIA presented a new AI accelerator for data centers, focusing on higher throughput for model training and inference."
+    },
+    {
+      "title": "NVIDIA details next data center accelerator",
+      "url": "https://example.com/nvidia-chip-2",
+      "source": "Silicon Report",
+      "published_at": "2026-07-09T15:20:00Z",
+      "language": "en",
+      "description": "The company shared specifications for its next AI chip targeted at cloud providers."
+    },
+    {
+      "title": "Apple updates App Store rules for developers",
+      "url": "https://example.com/apple-app-store-rules",
+      "source": "Mobile Brief",
+      "published_at": "2026-07-08T12:00:00Z",
+      "language": "en",
+      "description": "Apple changed several App Store review rules that affect how developers submit apps."
+    }
+  ],
+  "target_language": "ru",
+  "top_k": 10
+}

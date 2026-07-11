@@ -1,0 +1,192 @@
+{
+  "search_metadata": {
+    "id": "search_mMjwVJvBznTKGKrx9vynp5OY",
+    "status": "Success",
+    "created_at": "2026-07-07T05:53:00Z",
+    "request_time_taken": 4.86,
+    "parsing_time_taken": 0.05,
+    "total_time_taken": 4.91,
+    "request_url": "https://www.google.com/search?q=quantization+accelerate+inference+large+language+models+2026+after%3A2026-06-30&oq=quantization+accelerate+inference+large+language+models+2026+after%3A2026-06-30&gl=us&hl=en&num=10",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_mMjwVJvBznTKGKrx9vynp5OY.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_mMjwVJvBznTKGKrx9vynp5OY"
+  },
+  "search_parameters": {
+    "engine": "google",
+    "q": "quantization accelerate inference large language models 2026 after:2026-06-30",
+    "device": "desktop",
+    "hl": "en",
+    "gl": "us",
+    "num": 10
+  },
+  "search_information": {
+    "query_displayed": "quantization accelerate inference large language models 2026 after:2026-06-30",
+    "total_results": 4600,
+    "time_taken_displayed": 0.35,
+    "detected_location": "Unknown",
+    "has_no_results_for": false
+  },
+  "ai_overview": {
+    "error": "An AI Overview is not available for this search",
+    "page_token": "L2FzeW5jL2ZvbHNyY2g_Z2xceDNkdXNceDI2cHdzXHgzZDBceDI2aGxceDNkZW5ceDI2eXZceDNkM1x4MjZjc1x4M2QwXHgyNmVpXHgzZFFKUk1hcWVlSzYzS2tQSVA2c1NxNlFjXHgyNmFzeW5jXHgzZF9iYXNlanM6L3hqcy9fL2pzL2slM0R4anMucy5lbi5GT0F5NC1BRndXTS4yMDE5Lk8vYW0lM0RBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQWdBaUFBZ0FnQUlBQUFJQUFBQUFBQUFBQUFBQUFBQUFDQWdRQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBUUlBQUFBSWdBUUFBQUFBQUFFQUFBQUFBQUNBQUFBQUFBQUFBQUFBREFBUUFBQUdFQUFBQUFDZ0FBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ0NBQUFBQUJDQklBQUFnTC1aYndBQWFBQUFBQUE0QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUVnQUFBQUFBQUFBQUFJQUZBQUFBZ2dFQUFBSWdJQUFDQUFBQUFBQUFBQUFBQUFBQUFBQWdBQUFBQUFBQUFBQUFBQUFBQUFBQ0FBQUFBSUFDQUFBQUFDQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQ0FBQUFBQUFBQUFBQUFBQUFBQUFBQUJBQUFBQlFBQUFBQUFPQUFBQUFBQUFBQUFBUUFBQUFBQUFBQUFBQUFBQUFBQUFBQVFBQURBQUFBQUFBQUFBQ0FBZ0FDZmdBZ0FBSUFBQUFBQUFnQUFBQUFBQ0FnQUFBQUFBQUFnQUFFQWdBTUFBQUFBSElBUEI2QVF3UUZBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBSUFBS0lCeElIbEFBQVFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQXBBaFBBUUFBQUFBQTJCb0FFQS9kZyUzRDAvYnIlM0QxL2ljaGMlM0QxL3JzJTNEQUNUOTBvR2ltdXpudGh0eTM2SEQ3ZzI1YkVXSU9wSk85US9jYiUzRGxvYWRlZF9oXzA_Y2IlM0QxMjE1MDkzNzgsX2Jhc2Vjc3M6L3hqcy9fL3NzL2slM0R4anMucy5ZRVZmQlcwc2YzYy5MLkIxLk8vYW0lM0RBQUFRQUFBQUFCQUFBQUFBQUFBQUFBQUFFQUNBQ0FBQUFBQUFBQUFBQUFBQUFBQUFBQ0FBRUFBQWdBQUFBQUFBQUFBQUFBQUFBUUFBQUFBUUFBQUFRS0FBQUFBWkFBQUFBQUFBb0FBQUFBQUFBQm9RQVFBSUFBQUFBQUFBQUZESUJ3QUFEQUFBQUFBQTRBRmdBQWdDQUFBQUFBQUFBQUFBQUFCQUFBQWdBUUFBQUFBQUFFQUFBQUFBQUFBQUFBQUFBUUFBQUFBQUFBUUFBQUVVQUFBQUFBSWNBQUJBQUFBQWdBQUFBQUFBQUFBQUFDQ0FnQUFBQUFBQUlBQUFBQUFBQUFBQWNBQUFBQUFBQUFBQUFBQUFFQUFBQUFBQUFBQUFBZ0FBQUFBR0FORUFBQUFBQUFBQWhBRUFBQUFBQUFBQUJBSUFJQUFBQUFBQUFBQUFnRWlBQkFCQUFBQUFBQUFZQUFBQUFBQUFBQUFDQUFoQ0lRQUFBb0FDRUJBQUFBQUFjQUFnQUFBQUFBQUFBQUFCQVFBQUFBQUFBQUFBQ0FCQUVJQVFRQUFBQUFBQUJBQUFBQUNBQUFBQUFPUUFBQUFBQUFBQUNDQUFFSUFBQUNQSUFBQWtDZ0tBQ0FBZ0FBQUNBQUFBRVFBQUFBQ0FBaEFRQUFBQUFBQUFBQUFBQUlnQUFBQUFBQUFBQUFBQUFBc0FzQVFFQWdBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFFQUJBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQWdBL2JyJTNEMS9jYiUzRGxvYWRlZF9oXzAvcnMlM0RBQ1Q5MG9IZHZ1cFQ3SWxKM2wyeXhndVNyRklvNHJCV2JBP2NiJTNEMTIxNTA5Mzc4LF9iYXNlY29tYjoveGpzL18vanMvayUzRHhqcy5zLmVuLkZPQXk0LUFGd1dNLjIwMTkuTy9jayUzRHhqcy5zLllFVmZCVzBzZjNjLkwuQjEuTy9hbSUzREFBQVFBQUFBQUJBQUFBQUFBQUFBQUFBQUVBQ0FDQUFBQUFBQUFBQUFBQUFBQUFBQUFDQUFFQUFBZ0FBQUFBQUFBQUFBQUFBQUFRQUFBQUFRQUFBQVFLQUFBQUFaQUFBZ0FpQUFvQWdBSUFBQUlCb1FBUUFJQUFBQUFBQUFBRkRJaHdBQURBQUFBQUFBNEFGZ0FBZ0NBQUFBQUFBQUFBQUFRSUJBQUFJZ0FRQUFBQUFBQUVBQUFBQUFBQ0FBQUFBQUFRQUFBQUFEQUFRQUFBR1VBQUFBQUNvY0FBQkFBQUFBZ0FBQUFBQUFBQUFBQUNDQ2dBQUFBQkNCSUFBQWdMLVpid0FBZUFBQUFBQTRBQUFBQUFBQUVBQUFBQUFBQUFBQUFnQUFBQUFHRXRFQUFBQUFBQUFBaElFRkFBQUFnZ0VBQkFJZ0lBQUNBQUFBQUFBQWdFaUFCQUJBQUFBZ0FBQVlBQUFBQUFBQUFBQUNBQWhDSVFBQUFvQUNFQkFBQUNBQWNBQWdBQUFBQUFBQUFBQUJBUUFBQUFDQUFBQUFDQUJBRUlBUVFBQUFBQUFBQkFBQUFCU0FBQUFBQU9RQUFBQUFBQUFBQ0NRQUVJQUFBQ1BJQUFBa0NnS0FDQUFnUUFBREFBQUFFUUFBQUFDQUFoQVNmZ0FnQUFJQUFBQUFBSWdBQUFBQUFDQWdBQUFBQUFzQXNBUUVBZ0FNQUFBQUFISUFQQjZBUXdRRkFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFJQUFLSUJ4SUhsQkFBUUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBcEFoUEFRQUFBQUFBMkJvQUVBL2QlM0QxL2VkJTNEMS9kZyUzRDAvYnIlM0QxL3VqZyUzRDEvaWNoYyUzRDEvcnMlM0RBQ1Q5MG9HVjBXY29OQlZnRGJFRHJGU1BrZzU5WFhkVjBRL2NiJTNEbG9hZGVkX2hfMD9jYiUzRDEyMTUwOTM3OCxfZm10Om1hZGwsX2lkOkIySnR5ZCxfbWFkbzplZFx4MjZxXHgzZHF1YW50aXphdGlvbithY2NlbGVyYXRlK2luZmVyZW5jZStsYXJnZStsYW5ndWFnZSttb2RlbHMrMjAyNithZnRlcjoyMDI2LTA2LTMwXHgyNm1scm9ceDNkMGE0cDdlVHRkcWU4Rm56RzE1Wno4UHN1d3l2QzREdjNId29zQ18xZXNYVUVseG9kSHFPMzB1NjlUZE8ySVpsZEc5Y2xvaDhLS3hZWU95S2EzSVdRVWpuUE0zdkRHZkJFMDhpdEF0WV94M0VrcDEzZUJYNDlMSm1ud21wYURYazcxX0hPTUVlR3c1WnZSSjgtS2dceDI2bWxyb3NceDNkTGtwcVBPYmppTUlceDI2bXJjXHgzZENBQTRnQU5RQVdnQWNBQ1lBUUNnQVFDb0FRQ3dBUUFceDI2c2NhX2Vzdlx4M2QzYjg0ZTI1M2FiYzcxYTYxXHgyNm1ndHlwXHgzZDkwXHgyNnNuclx4M2Qx"
+  },
+  "organic_results": [
+    {
+      "position": 1,
+      "title": "Progressive Speculative Quantization for accelerating KV ...",
+      "link": "https://arxiv.org/pdf/2607.01831",
+      "source": "arXiv",
+      "domain": "arxiv.org",
+      "displayed_link": "https://arxiv.org › pdf",
+      "snippet": "Lynx achieves Time-to-First-Token (TTFT) comparable to aggressive 4-bit KV quantization, efficient post-training quantization for large language models.",
+      "snippet_highlighted_words": [
+        "efficient post-training quantization for large language models"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAbFBMVEVHcEyzHySzICWzICWzHySzICWzICWzICWzR0ezICWzrKWzrKWzq6SzrKWzrKWzurKzrKWzICWzrKWzFByzlZCzsaqzlpGzko2zs6yzChWzHCKzg3+zrKWzX12zrKWzODqzHSOzTk6zraazFRiEP/8gAAAAJHRSTlMAGPe9S//foAXuOP/oUnMNiICq/b7//t8Z///9wf7U/4vK9y59NMOIAAAAxUlEQVR4AXXSBRKDQAxA0SDBgldxu/8dm2yNWcIf5wGrwDmuB6f5iMG5hpZGsC9AjP9PEkr3GLk7zchCBxFdB6SciAp7UpxoyZaAVfXWmi2DQx7j5XojKkEpEL3fatCKLqIPUHs+GsT24qtGt44VUdOe6DYYVXAk0YuOCUlTizNoehNtNeMWwVS38DKJ1gpFPuJlWlnzI27IbYVocvjQGIDRp7LrjnkrJVoPV8wVk1hH68PdBRutKTuVtZM5nNbLlE+rzYxf0moLBPO09OgAAAAASUVORK5CYII="
+    },
+    {
+      "position": 2,
+      "title": "Fast, Accurate-aware and Cost-Efficient Accelerator for ...",
+      "link": "https://dl.acm.org/doi/10.1145/3797905.3807877",
+      "source": "ACM Digital Library",
+      "domain": "dl.acm.org",
+      "displayed_link": "https://dl.acm.org › doi",
+      "snippet": "This paper presents T-ACE, a Ternary Accuracy-aware Compute Engine that enables efficient ternary LLM inference under PTQ by jointly designing the data ...",
+      "snippet_highlighted_words": [
+        "inference"
+      ],
+      "date": "3 days ago",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAAAAABXZoBIAAAA2UlEQVR4AcTQIQzCMBCF4ZNTCDQ+SDwaicd7gZ5D4uYma5qQS85UN6iaOdRc5Qx2qu7REiAHI0Hym4ovueSV/p739LUmhcoBjuqwnOAFLMiJ4DDBds24Z/nyLou6awSPTk0bjcIz5IRXskJSWIvFEOMApJiVpdN3BdjSkgx6QtG5MoeMAQOhn6Hk1HYU9Li+EP4nqrMuhYxVGkd9NsfALj8RPeXA2ryeCVh3VDhio9QK9M62N0f7NG66ekFvBTGPr10b+mwPx8VYECc4C4eyyFV+NLfhTCYDDQAIp+CjK3j3KQAAAABJRU5ErkJggg=="
+    },
+    {
+      "position": 3,
+      "title": "Fine-Grain Disaggregated Inference in LLMs",
+      "link": "https://www.linkedin.com/posts/jasoncong_many-people-know-about-disaggregated-inference-activity-7478137799968202753-G7bU",
+      "source": "LinkedIn · Jason Cong",
+      "domain": "www.linkedin.com",
+      "displayed_link": "70+ reactions",
+      "snippet": "Excited to share that our paper, “Understand and Accelerate Memory Processing Pipeline for Large Language Model Inference,” has been accepted to #ICML 2026!",
+      "snippet_highlighted_words": [
+        "Accelerate",
+        "Large Language Model Inference",
+        "2026"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAm0lEQVR4AWP4//8/RRhMyLfs3sNQvOk/KRikB24ATNB2yhEQJtoQuAEwzVAAYtPVAMJe4Cjf8l+0bsd/RkIGQAGc/ej9t/+TDt/7/+vPXzD/6Yfv/+2nHSXWAAT49P33/z9//4HZl559JM2Aqm3XwXyXGcfA/H///pFmgFj9DjCfp3IrTIgkA5ADbbAbQA6mKDPp9x7YBTOAIgwAVba5DGceMlQAAAAASUVORK5CYII="
+    },
+    {
+      "position": 4,
+      "title": "QaRL: Rollout-Aligned Quantization-Aware RL for Fast and ...",
+      "link": "https://aclanthology.org/2026.findings-acl.841.pdf",
+      "source": "ACL Anthology",
+      "domain": "aclanthology.org",
+      "displayed_link": "https://aclanthology.org › 2026.findings-acl.841....",
+      "snippet": "quantizing rollout model is a natural way to accelerate RL optimization. We deploy a low-bit rollout model in the inference engine to accelerate decoding.",
+      "snippet_highlighted_words": [
+        "quantizing rollout model is a natural way to accelerate RL optimization"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcBAMAAACAI8KnAAAALVBMVEVHcEzvGR/uGyLsGyLtHCPtGyLwGSDtGyLtHCPtHCTsGyPtGyLtHCPtHCPtGyMqzSoKAAAAD3RSTlMACzuzxKEWddn/3Y71WyieVrE3AAAAXElEQVR4AWOgAWBE5Sq7uCaAREtcwKBz5iwwd+dMKJhBDndKORDEwLlTQRbdQefOws6d/A4IambO0nsnAOLOgrhqjovzAxAXDuYoEOSegYNZCgwMuncRIIGK4QkAn1JqNeIpqWIAAAAASUVORK5CYII="
+    },
+    {
+      "position": 5,
+      "title": "8x faster LLM inference than Cerebras ! ⚡ It generates 17,000 ...",
+      "link": "https://www.instagram.com/reel/DaVYovmDwv6/",
+      "source": "Instagram · dailydoseofds_",
+      "domain": "www.instagram.com",
+      "displayed_link": "30+ likes  ·  3 days ago",
+      "snippet": "It generates 17000 tokens per second. Compress your LLM, boost performance! Learn how Quantization makes AI models smaller, faster, and more cost-effective. ...",
+      "snippet_highlighted_words": [
+        "Quantization",
+        "models"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAABX1BMVEVHcEx3GPlxGft3Ff2RCPKlA+q4AOnEAN7TANnWAc/pDqviANTiAryJF/3vAL7pAbKcGP6zHPjJVebmW97oad3yHc3yBMz0Ba6IHf7PhfL77Pj////1ecX+Ar39BLXuAqT0ue335Or4r+f51vH9///8Aan8AJn88/naOt7SGvX4XMD5G7X+AYv4AIn8GJb+AHzqF+X3wuP4uNn3UpL+AHf6ZKT+AG3+IXj4scv9EnD8K2r6Z5n+AWD5d435vsP+GFz8JE/+LVL9M0T9Myv6g3b+PS39Rj/9M2D+Rhr+UTD5ysz9URD9XRP5WkL99uj8CD36i0j60bv+aSL9PEn9cxz9aQT6lHT5Ykb+hAz+fBH6umn4o0f+jAD+kAX9QQf1lZL727L9dQb+mAP9oAH7ynD8FpL7Yin9pwH+sgD6vhf9zF3+kAf/uQD/wQD9Mmn+rQf/yAD3rA/+wAP/zQH5UzC+zwLvAAAAdXRSTlMAWtL////////FWv/Y///Y///////////F////////xP//////////////////////////////////////////////////////////////////////////////////////xP///8Vb/////9j//9jO/1r6/8T8Mp/KAAAB8UlEQVR4AUXMBdLkNhiE4bf1ybI141nmLUxBmJn5KrlPGI4TTpaxaJkZh21L659qW6ynqgVIAtD6XNs0BYF7ShIIwEBjtGoDZqsiMNjQh17qycaq18vJa1VzqkZ7JhjjnevCmrtHm7Wg0hZgsr8hZNwaJZvHNpUgr952NLUuDylZ12U9Ewi/B86K3koEGRgtapFEkAOeUbg82CmVi3q0rKrFfNFUqgLOlWV5my22i3JL7R8+9DVlVbKZwqzwV5HQbiMuxvWQya26tTaAK3B+FzzMlHHuxrvaJWHXrV0NhIgDZ2bEMGJ4qy4GQ6e2viUMAgQfsc3ngtSxOzVE5sNxlR2r6gfkDuS6iCU6ikRoQguAk6wEszi7qdHIrJqQDNbQzAGFz6+OB80yhE3dqxbWbOkxWjBhb5623dzsrPNsvznrDW9GFbc3AXj5/zG8Gu8LAvNI8ib87OhbGdD7Dt1/7Ef3uUwJjVOMetMa38eK1DZbS3ustMw7re+PeIpZMolMVpOy27k4ytcXAI/Pnq//nL25DfAPoeCPJa8+cIvkfD3zQXx26xBxxnre3HolAu/qm2mQF0gAyykoPc6pG40fnHC/be7NF4W3Ps5vGlWin8C7U+PAJ50X5laSzWWnxsjMn/sOg/8+1obSW06k3L4Qf4InPlCr4J1w0W4AAAAASUVORK5CYII=",
+      "video": {
+        "length": "0:12"
+      },
+      "thumbnail": "data:image/jpeg;base64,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"
+    },
+    {
+      "position": 6,
+      "title": "Best GPU for LLM Inference and Training in 2026",
+      "link": "https://vrlatech.com/best-gpu-llm-inference-training-2026/?srsltid=AfmBOoriosQ0_ULxktpbiaTyAb4510QPYv5VgNQgN0O4JW7VrJTW4i2E",
+      "source": "VRLA Tech",
+      "domain": "vrlatech.com",
+      "displayed_link": "https://vrlatech.com › best-gpu-llm-inference-training-2...",
+      "snippet": "This guide maps every major GPU tier to the model sizes and workloads it actually handles — from single-developer workstations to multi-GPU enterprise servers.",
+      "snippet_highlighted_words": [
+        "model"
+      ],
+      "date": "7 days ago",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAn1BMVEVHcEwd680v5MpC79RD7dQ+7tQl4sge2sIlnZwfoqIj7M6T/u1x/uhY/uNE/+En5colyLYm0r0m18ElzroY1L0Yzbg/9dgn9dUm79AexLMr/twmzbom2sMX3sQn6s4muq0n4ccmtqsjRGsmqaMmwLEmx7YllZclnpwmsagmuKwlmpokkZQlkZQlk5YdgopS9tsmmpommpokgYsml5gll5gw47hFAAAANXRSTlMAU8fR7f5KjRUEm///////S//9tndq////Iv///zP/oP/hC////3n+//86Xo+mdsvQ2SL/tNl1suEAAAE6SURBVHgBndADtgQxFEXR20bZRlfKaKXnP7b/8m3t5ZwY/zebL5ar1Wq9WW/x2m69BvaSJMuKqumGYc6tje04jr3Zz5eu528QrGRFUcPQ0qNY871QkSUiK6GnBUCyUql5qZ5FcZ56YagSMWCBODTgeb6BQ2TEuZb6JNVyI4BgedRSLStYWUURnW0aRlRZeBCJlke7umGs7YS2ZcFj7GNqsZmhH+pxnMbxONg9nmQ5NbMrgF2SzOz9yd2/enEZm3TMCJieKx5D7cUYUavOsMRTFHmONxi1ttdzT1QTb41lWV5Qpil9Uh68i1tWtv14/wepg/fObVO0MVX/gA8GVk+RYcZ5ef0Yd7xnlagTPnEbu7KqjLb4LG6bVtQJn0besK5sr/hULeoFX7jwphm+ilvO+Q5fqfkNXxvwe3fD0CQnnLf/dgAAAABJRU5ErkJggg=="
+    },
+    {
+      "position": 7,
+      "title": "Lynx: Progressive Speculative Quantization ...",
+      "link": "https://x.com/DPZ/status/2073000360893895165",
+      "source": "X · DPZ",
+      "domain": "x.com",
+      "displayed_link": "9 likes",
+      "snippet": "Progressive Speculative Quantization for accelerating KV Transfer in Long-Context Inference. SIGCOMM '26 in February 2026. Long-context inference is ...",
+      "snippet_highlighted_words": [
+        "Progressive Speculative Quantization for accelerating KV Transfer in Long-Context Inference"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAAAAABXZoBIAAAA/0lEQVR4AbXPIazCMACE4d+L2qoZFEGSIGcRc/gJJB5XMzGJmK9EN0HMi+qaibkKVF1txdQe4g0YzPK5yyWXHL9TaPNQ89LojH87N1rbJcXkMF4Fk31UMrf34hm14KUeoQxGArALHTMuQD2cAWQfJXOpgTbksGr9ng8qluShJTPhyCdx63POg7rEim95ZyR68I1ggQpnCEGwyPicw6hZtPEGmnhkycqOio1zm6XuFtyw5XDXfGvuau0dXHzJp8pfBPuhIXO9ZK5ILUCdSvLYMpc6ASBtl3EaC97I4KaFaOCaBE9Zn5jUsVqR2vcTJZO1DdbGoZryVp94Ka/mQfE7f2T3df0WBhLDAAAAAElFTkSuQmCC"
+    },
+    {
+      "position": 8,
+      "title": "Accelerating Diffusers and xDiT Image Generation with ...",
+      "link": "https://rocm.blogs.amd.com/artificial-intelligence/quark-xdit/README.html",
+      "source": "ROCm™ Blogs",
+      "domain": "rocm.blogs.amd.com",
+      "displayed_link": "https://rocm.blogs.amd.com › quark-xdit › README",
+      "snippet": "Quark provides online quantization for xDiT to make inference more efficient. xDiT is a parallel inference engine for diffusion transformers — it shards and ...",
+      "snippet_highlighted_words": [
+        "i"
+      ],
+      "date": "11 hours ago",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAY0lEQVR4AWMAgvlA/J8CzEChIQhQQL4BCJBAvgEIEADEDTjwfGIMOM+AGzgQMuA8SJAMAxCayTAAoZkcA+CaKTHgPy0M2I8FrwdiA+wGEMbvcSY2kjQjAMIlJGrGNIQ8zQhDAFAjokGjL02ZAAAAAElFTkSuQmCC"
+    },
+    {
+      "position": 9,
+      "title": "NeST Digital",
+      "link": "https://www.facebook.com/nestgroupdigital/posts/bigger-models-bigger-costs-bigger-infrastructure-but-are-they-always-the-right-c/1673680244766215/",
+      "source": "Facebook · NeST Digital",
+      "domain": "www.facebook.com",
+      "displayed_link": "1 reaction",
+      "snippet": "A Visual Guide to Quantization: Demystifying the compression of large language models (July 2024, 20mn read) \"As their name suggests, Large Language Models ( ...",
+      "snippet_highlighted_words": [
+        "Quantization",
+        "large language models",
+        "Large Language Models"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAXVBMVEVHcEwHZv8HaP8IZ/8IZ/8IZv8IaP8IZ/8HZv8Haf8IZ/8IaP8IZ/8AXv8AV/8AYv+SqP/P1//m6//e5f9wlP////+tvP9jiv82c/8IZ/8Iaf+fsf////////8AW/+wrobhAAAAH3RSTlMAM4bC6v1h7v8Z3UL///////7/////////wRiFwenBhp/Z0gAAAOhJREFUeAFtk0UWwzAMBWWHFHOZe/9bBn9Nr7Mdg5AiQjZt17WNFFTTDxwZ+kKNigvUmJw2XGF0dByx1jlnPTPDjiYqDofj8XQ4L9bsL6vozpedq13/3eJk4G+XXPIac8zBHUs5EIl48Q4Tws3ziiAZ5f7j3Vq7O5b0iOGE1Z0cRxpqS3mwSbbU4VHndukW8GwHiQ/BzUO2KceIw7MIqJBHyIZk/WwKSv6KcD/frlsqt/P5joBELJ+3iNZD8YDC/82zz1pWS5U1u5bmmY1JLdMQmVoaOIxmIdVYDXWUxVAD8Xp/FvnN1mEG0f0e5ixC4ikAAAAASUVORK5CYII="
+    }
+  ],
+  "scholarly_articles": {
+    "title": "Scholarly articles for quantization accelerate inference large language models 2026 after:2026-06-30",
+    "link": "https://scholar.google.com/scholar?q=quantization+accelerate+inference+large+language+models+2026+after:2026-06-30&hl=en&as_sdt=0&as_vis=1&oi=scholart",
+    "articles": [
+      {
+        "title": "Large language model inference acceleration: A …",
+        "link": "https://arxiv.org/pdf/2410.04466",
+        "title_highlighted_words": [
+          "Large language model inference acceleration"
+        ],
+        "author": "Li",
+        "cited_by": 128
+      },
+      {
+        "title": "Network edge inference for large language models: …",
+        "link": "https://dl.acm.org/doi/pdf/10.1145/3809166",
+        "title_highlighted_words": [
+          "inference",
+          "large language models"
+        ],
+        "author": "Chen",
+        "cited_by": 3
+      }
+    ]
+  },
+  "pagination": {
+    "current": 1,
+    "next": "https://www.google.com/search?q=quantization+accelerate+inference+large+language+models+2026+after%3A2026-06-30&oq=quantization+accelerate+inference+large+language+models+2026+after%3A2026-06-30&gl=us&hl=en&pws=0&start=10&num=10"
+  }
+}

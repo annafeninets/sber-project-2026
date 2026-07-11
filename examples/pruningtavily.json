@@ -1,0 +1,170 @@
+{
+  "query": "AI model pruning OR LLM pruning latest developments",
+  "follow_up_questions": null,
+  "answer": null,
+  "images": [],
+  "results": [
+    {
+      "url": "https://aclanthology.org/2026.acl-long.632.pdf",
+      "title": "[PDF] Online Rollout Pruning for Faster and Better RLVR - ACL Anthology",
+      "content": "Reasoning in LLMs.\nReasoning has evolved from early symbolic AI and graph-based paradigms (He et al., 2026; Xu et al., 2024b; Qiu et al., 2023) such as Knowledge Graph Reasoning (KGR) (Liu et al., 2024), to modern transformer-based architectures (Vaswani et al., 2017; Zeng et al., 2025a,b). While early neural 13891 methods utilized GNNs (Zeng et al., 2023a,b, 2024a,b; Yu et al., 2025b,a; Qiu et al., 2026a, 2024a) to bridge structured data with vector repre-sentations, the LLM era has shifted focus toward emergent reasoning through Chain-of-Thought (CoT) prompting (Dou et al., 2025). [...] Furthermore, specialized LLM inference frame-works have been developed to optimize deploy-ment; for instance, vLLM (Kwon et al., 2023) introduces PagedAttention to manage KV cache memory, while SGLang (Zheng et al., 2024) further optimizes complex LLM programs via the Radix-Attention mechanism.\nReasoning in LLMs. [...] Guangming Sheng, Chi Zhang, Zilingfeng Ye, Xibin Wu, Wang Zhang, Ru Zhang, Yanghua Peng, Haibin Lin, and Chuan Wu. 2024. verl: Volcano engine reinforcement learning for llm.\nCharlie Snell, Jaehoon Lee, Kelvin Xu, and Aviral Ku-mar. 2024. Scaling llm test-time compute optimally can be more effective than scaling model parameters.\narXiv preprint arXiv:2408.03314.\nAshish Vaswani, Noam Shazeer, Niki Parmar, Jakob Uszkoreit, Llion Jones, Aidan N Gomez, Łukasz Kaiser, and Illia Polosukhin. 2017. Attention is all you need. Advances in neural information processing systems, 30.\nZhongwei Wan, Xin Wang, Che Liu, Samiul Alam, Yu Zheng, Jiachen Liu, Zhongnan Qu, Shen Yan, Yi Zhu, Quanlu Zhang, and 1 others. 2023. Efficient large language models: A survey. arXiv preprint arXiv:2312.03863.",
+      "score": 0.6396691,
+      "raw_content": null,
+      "favicon": "https://aclanthology.org/aclicon.ico"
+    },
+    {
+      "url": "https://searchengineland.com",
+      "title": "Search Engine Land | SEO, PPC & AI Search News for Marketers",
+      "content": "Jul 2, 2026\n\nLLM prompt tracking: How to monitor generative AI prompts more accurately, and with more context\nLLM prompt tracking: How to monitor generative AI prompts more accurately, and with more context\n\n### LLM prompt tracking: How to monitor generative AI prompts more accurately, and with more context\n\nJun 23, 2026\n\nContent pruning for AI search: When to remove, redirect, or consolidate pages\nContent pruning for AI search: When to remove, redirect, or consolidate pages\n\n### Content pruning for AI search: When to remove, redirect, or consolidate pages\n\nJun 18, 2026\n\nSEO gap analysis: How to find content and keyword gaps\nSEO gap analysis: How to find content and keyword gaps\n\n### SEO gap analysis: How to find content and keyword gaps\n\nDec 18, 2025 [...] AI Overviews vs Featured Snippets – Featured image\nAI Overviews vs Featured Snippets – Featured image\n\n### ​​AI search and LLM optimization tactics that influence AI visibility\n\nAI and LLM Optimization – Featured image\nAI and LLM Optimization – Featured image\n\n### LLM prompt tracking: How to monitor generative AI prompts more accurately, and with more context\n\nPrompt Monitoring – Featured image\nPrompt Monitoring – Featured image\n\n### Content pruning for AI search: When to remove, redirect, or consolidate pages\n\nContent Pruning – Featured image\nContent Pruning – Featured image\n\n### What gets cited most in health, finance, and YMYL in AI Overviews: A sector-by-sector analysis\n\nAI Overviews YMYL – Featured image\nAI Overviews YMYL – Featured image [...] ### Organic search vs paid search: Which should you choose?\n\nJul 10, 2025\n\nRetargeting: How brands stay top of mind after you bounce\nRetargeting: How brands stay top of mind after you bounce\n\n### Retargeting: How brands stay top of mind after you bounce\n\nJun 26, 2025\n\nAI Overviews vs. featured snippets: What the data says about CTR, traffic, and conversions\nAI Overviews vs. featured snippets: What the data says about CTR, traffic, and conversions\n\n### AI Overviews vs. featured snippets: What the data says about CTR, traffic, and conversions\n\nJul 2, 2026\n\n​​AI search and LLM optimization tactics that influence AI visibility\n​​AI search and LLM optimization tactics that influence AI visibility\n\n### ​​AI search and LLM optimization tactics that influence AI visibility\n\nJul 2, 2026",
+      "score": 0.5332765,
+      "raw_content": null,
+      "favicon": "https://searchengineland.com/favicon.ico"
+    },
+    {
+      "url": "https://www.facebook.com/groups/3670562573177653/posts/4595629407337627",
+      "title": "Sebastian Raschka's 2026 list of LLM research papers - Facebook",
+      "content": "AI trends in 2026: shifting from bigger models to better agent systems. Ala ... Here's a list of top ten AI developments (each with a brief summary) over the last",
+      "score": 0.36615953,
+      "raw_content": null,
+      "favicon": "https://z-m-static.xx.fbcdn.net/rsrc.php/yj/r/rvjuhHLwc7B.ico"
+    },
+    {
+      "url": "https://mcml.ai/research/groups/akata",
+      "title": "Research Group Zeynep Akata - MCML",
+      "content": "Structural Pruning of Large Vision Language Models: A Comprehensive Study on Pruning Dynamics, Recovery, and Data Efficiency. Preprint (Apr. 2026). arXiv",
+      "score": 0.32852995,
+      "raw_content": null,
+      "favicon": "https://mcml.ai/favicon/apple-touch-icon.png"
+    },
+    {
+      "url": "https://arxiv.org/html/2607.00692v1",
+      "title": "Self-GC: Self-Governing Context for Long-Horizon LLM Agents",
+      "content": "Runtime context compression addresses a related but distinct problem: how to govern the active prompt view during an ongoing agent run. Native or trained self-summary is becoming a platform capability (Cassano and Rush 2026; Xu, Zhang, and Arunachalam 2026), and recent task-aware methods make reduction more semantic, including SWE-Pruner for coding-agent context, ContextBudget for budgeted search-agent decisions, ACON for compression-guideline optimization, and Chroma Context-1 for agentic pruning over retrieved chunks (Wang et al. 2026; Wu et al. 2026; Kang et al. 2025; Chroma 2026). Self-GC is complementary to memory-store methods and differs from message or chunk pruning: it governs the active context as indexed runtime objects with explicit fold, mask, and prune lifecycles. [...] We first compare against four heuristic context policies: Oldest-turn chronologically folds the oldest conversational spans while preserving the latest user turn; Tool-prune greedily removes tool outputs under token pressure; Tool-mask+prune first masks low-signal tool spans and then prunes remaining tool outputs when additional budget is needed; and Hybrid combines chronological turn folding with tool-output pruning. Together, these baselines approximate position-based cleanup, tool-span deletion, two-stage tool policies, and layered hand-written policies without semantic object modeling.\n\n### Base Models [...] Exclude the latest visible turn, active instruction files, live handles, editable artifact bodies, and exact evidence that future turns may need verbatim.\n\nPrefer tool-level actions when they preserve the same future support more precisely than whole-turn folding.\n\nUse prune only for obsolete low-signal trace, mask for repetitive log-like middle content, and fold for large bodies that may require idempotent recovery.\n\nEmit XML with a short conversation summary and grouped fold/mask/prune targets over existing object identifiers only.",
+      "score": 0.3278517,
+      "raw_content": null,
+      "favicon": "https://arxiv.org/static/browse/0.3.4/images/icons/apple-touch-icon.png"
+    },
+    {
+      "url": "https://www.amazon.science/publications/structural-pruning-of-large-language-models-via-neural-architecture-search",
+      "title": "Structural pruning of large language models via neural architecture ...",
+      "content": "Structural pruning of large language models via neural architecture search. By Aaron Klein, Jacek Golebiowski, Xingchen Ma, Valerio Perrone, Cédric Archambeau.",
+      "score": 0.28730816,
+      "raw_content": null,
+      "favicon": "https://www.amazon.science/apple-touch-icon.png"
+    },
+    {
+      "url": "https://www2.statmt.org/wmt26/model-compression.html",
+      "title": "Shared Task: Model Compression",
+      "content": "2026-04-10: The shared task announced\n\n## OVERVIEW\n\nDriven by growing attention to sustainable AI, the Model Compression task focuses on making Large Language Models (LLMs) suitable for machine translation deployment within resource-constrained environments. Its primary goal is to assess the potential of model compression techniques to reduce the size of large, inherently general-purpose LLMs, thereby ensuring a balance between practical deployability and strong performance in targeted translation scenarios.\n\nOverall objectives of the task include:\n\nFostering research towards efficient, accessible, and sustainable LLM deployment for MT.\n\nEstablishing a shared evaluation framework to track advances in LLM model compression for MT across a broad range of languages. [...] The UNCONSTRAINED track maintains the same language setting but offers the freedom to: 1) explore the compression of any model, provided that its original size is below 20B parameters, and 2) use any additional data for calibration and fine-tuning. A non-exhaustive list of suggested LLMs falling into this category includes:\nAya Expanse 8B, Cohere R 7B, GPT-OSS 20B, Llama 3.1 8B, Qwen 2.5 7B, Ministral 3 14B, Mistral 7B, EuroLLM.\n\n## EVALUATION\n\nThe evaluation will be carried out separately for each track (constrained/unconstrained) and language, considering three key dimensions:\n\nQuality, automatically assessed in different ways, e.g. Comet, MetricX, and an LLM-as-a-judge framework.\n\nSize of the model on disk and vRAM usage.\n\nSpeed of the decoding while processing the test data. [...] Camera-ready submission to WMT26\n\nIn line with WMT26\n\nWMT 2026 Conference in Budapest, Hungary\n\nNovember, 2026\n\n## TASK DESCRIPTION\n\nThe task is to effectively reduce the size of a general-purpose LLM while maintaining a balance between compactness and MT performance. Accordingly, the key evaluation criteria are model size (defined by the memory usage), translation quality (automatically measured\nin different ways, e.g. Comet, MetricX, and an LLM-as-a-judge framework),\nand inference speed (the total time required to process the test data).",
+      "score": 0.24451673,
+      "raw_content": null,
+      "favicon": null
+    },
+    {
+      "url": "https://www.vellum.ai/llm-leaderboard",
+      "title": "LLM Leaderboard 2026",
+      "content": "| Model | Context size | Cutoff date | I/O cost | Max output | Latency | Speed |\n ---  ---  --- \n| Claude Mythos 5 | 1,000,000 | Jan 2026 | $10 / $50 | 128,000  - |\n| Claude Opus 4.8 | 1,000,000 | Jan 2026 | $5 / $25 | 128,000 | 32.1s | 64.8 t/s |\n| Claude Sonnet 5 | 1,000,000 | Jan 2026 | $3 / $15 | 128,000 | 20.69s | 56.3 t/s |\n| GLM 5.2 | 1,000,000 | Mar 2026 | $0.95 / $3 | 128,000 | 1.14s | 347 t/s |\n| Kimi K2.6 | 256,000  $0.95 / $4  0.68s | 342.6 t/s |\n| DeepSeek V4 Flash | 1000000 | Jan 2026 | $0.14 / $0.28 | 384000 | 1.42s | 107.9 t/s |\n| DeepSeek V4 Pro | 1000000 | Jan 2026 | $0.435 / $0.87 | 384000 | 1.2s | 174.9 t/s |\n| Gemini 3.1 Pro | 1,000,000 | Jan 2026 | $2 / $12 | 65,536 | 20.34s | 136.2 t/s |\n| GPT-5.5 Pro | 1,000,000 | Apr 2026 | $30 / $180 | 128,000  - | [...] vellum\n\n# LLM Leaderboard\n\nThis LLM leaderboard displays the latest public benchmark performance for SOTA model versions released after April 2024. The data comes from model providers as well as independently run evaluations by Vellum or the open-source community. We feature results from non-saturated benchmarks, excluding outdated benchmarks (e.g. MMLU).\n\n### Best Overall (Humanity's Last Exam)\n\nBest Overall (Humanity's Last Exam) [...] | Models | Context Window | Input Cost / 1M tokens | Output Cost / 1M tokens | Speed (tokens/second) | Latency |\n ---  ---  --- |\n| Claude Mythos 5 | 1,000,000 | $10 | $50 | n/a | n/a |\n| Claude Opus 4.8 | 1,000,000 | $5 | $25 | 64.8 t/s | 32.1 seconds |\n| Claude Sonnet 5 | 1,000,000 | $3 | $15 | 56.3 t/s | 20.69 seconds |\n| GLM 5.2 | 1,000,000 | $0.95 | $3 | 347 t/s | 1.14 seconds |\n| Kimi K2.6 | 256,000 | $0.95 | $4 | 342.6 t/s | 0.68 seconds |\n| DeepSeek V4 Flash | 1000000 | $0.14 | $0.28 | 107.9 t/s | 1.42 seconds |\n| DeepSeek V4 Pro | 1000000 | $0.435 | $0.87 | 174.9 t/s | 1.2 seconds |\n| Gemini 3.1 Pro | 1,000,000 | $2 | $12 | 136.2 t/s | 20.34 seconds |\n| GPT-5.5 Pro | 1,000,000 | $30 | $180 | n/a | n/a |\n| GPT-5.5 | 1,000,000 | $5 | $30 | 79 t/s | 76.69 seconds |",
+      "score": 0.23744369,
+      "raw_content": null,
+      "favicon": "https://www.vellum.ai/favicon.svg"
+    },
+    {
+      "url": "https://launchlemonade.app/blog/how-llm-context-windows-work-in-2026",
+      "title": "How LLM Context Windows Work in 2026",
+      "content": "### How tokenisation works\n\nWhen you send text to an LLM, the model first breaks it into tokens using a process called tokenisation. Common short words often become single tokens, while longer or unusual words split into multiple pieces. Numbers typically tokenise digit by digit, which explains why numerical data consumes more capacity than expected.\n\nFor example, the word “understanding” might become two tokens, while “AI” stays as one. Similarly, a phone number like “555-123-4567” could consume five or more tokens despite being just 12 characters.\n\n### Language and content type variations [...] The practical path forward involves working with these constraints rather than against them. Trim inputs to what matters, position critical information strategically, start fresh conversations for distinct tasks, and choose models appropriate to each job’s actual requirements. These habits transform context windows from a source of frustration into a manageable engineering reality.\n\nMost day-to-day frustration with AI tools traces back to this one constraint. People blame model intelligence when the honest culprit is an overstuffed or truncated window. Understanding the limit improves results faster than switching tools. [...] For teams needing flexibility across different AI models and context requirements, platforms like LaunchLemonade for Teams allow switching between models based on task demands, so a heavyweight document review and a quick client query can each use the most appropriate option.\n\n### Testing before committing\n\nThe sensible approach involves testing candidate models on representative samples of your actual work. Prepare a set of typical documents and questions, then evaluate each model’s accuracy, speed, and cost. This evidence-based selection outperforms choosing based on marketing materials.\n\nSuggested Visual: Comparison chart showing major AI providers and their context window sizes in 2026.\n\n## What Happens When the Context Window Fills Up?",
+      "score": 0.23301668,
+      "raw_content": null,
+      "favicon": "https://launchlemonade.app/favicon.ico?favicon.0x3dzn~oxb6tn.ico"
+    },
+    {
+      "url": "https://www.nationalaffairs.com/blog/detail/findings-a-daily-roundup/thinking-machines",
+      "title": "Thinking Machines | National Affairs",
+      "content": "are far more responsive to nudges than humans, such that weak cues that slightly shift human behavior have larger effects on model choices, toward both better and worse payoff outcomes. Chain-of-thought prompting and in-context human data do not reliably stabilize behavior. Recent reasoning-optimized LLMs can, in some configurations, restore more human-level sensitivity to nudges, but do so inconsistently and at substantial computational cost. These results point to an important and largely neglected safety concern: LLM agents can be behaviorally brittle under subtle changes in choice architecture, even in the absence of adversarial settings. [...] Large language models (LLMs) are increasingly deployed as autonomous agents that make choices and use tools on behalf of users. Yet, we have limited evidence about how their decisions are shaped by their environment. We adapt a human decision-making task to test leading LLMs under four forms of choice architecture: defaults, suggestions, information highlighting, and \"optimal\" nudges derived from a resource-rational model of human choice. We treat human behavior as a baseline for predictable sensitivity to such interventions. Across models and prompting strategies, LLMs often depart substantially from this baseline. They sometimes pay excessive costs to acquire information, sometimes ignore available information, and, most crucially, are far more responsive to nudges than humans, such [...] We study how large language model (LLM) agents develop, lose, and recover trust through repeated interaction in a high-stakes cooperative game. We introduce the Escape Room Survival Game, a multi-agent environment where four LLM agents must collaboratively assemble a shared password under mortal risk: incorrect volunteering kills the volunteer, and collective inaction kills a random agent. Using a 2 × 2 × 2 factorial design that varies reasoning effort (high vs. none), reflective memory (present vs. absent), and trust scenario -- a smooth start where a partner agent is always reliable, or a trust-recovery scenario where the partner initially provides incorrect answers before becoming reliable -- we compare coordination outcomes across the resulting 8 conditions. We find that high",
+      "score": 0.2064941,
+      "raw_content": null,
+      "favicon": "https://nationalaffairs.com/themes/national_affairs/assets/img/favicon.png"
+    },
+    {
+      "url": "https://www.gilesthomas.com/2026/06/llm-from-scratch-34a-building-a-jax-training-loop-for-an-llm-training-run",
+      "title": "Writing an LLM from scratch, part 34a -- building a JAX training loop for an LLM training run :: Giles' blog",
+      "content": "So let's get started!\n\n### Which framework on top of JAX?\n\nJAX itself has a relatively minimal API, and doesn't include standard\nneural network components like linear layers. Likewise it doesn't have any built-in\noptimisers, data loaders or similar ML utilities.\n\nNow, I could have decided to build my LLM using just pure JAX, like\nI previously did with a toy XOR model. But\nI felt that it would be better to build this in the style that real-world JAX code\nis written, which would mean using some of the many utility libraries.\n\nOn the JAX site itself, there was a useful-looking link:\n\"If you’re looking to use JAX to train neural networks, check out the JAX AI Stack!\"\nOn the linked page, it made it clear that the two core parts of that stack were: [...] I'd then train it so that instead of trying to predict the next token, it would\ntry to \"predict\" what was fed into it in the first place. In other words, you'd feed\nthe training loop this input:\n\n`The fat cat sat on the mat`\n\n...and this target\n\n`The fat cat sat on the mat`\n\n...rather than the normal setup for an LLM, where you feed it\n\n`The fat cat sat on the`\n\n...and give it targets of\n\n`fat cat sat on the mat`\n\nIf I could get that to work -- and it felt like the kind of thing where you'd be able\nto get the loss down to near-zero without a huge amount of training -- then I could be\nreasonably sure that I had a working training loop. 1\n\nI decided to call this an A-to-A model.\nCoding up the model itself was ridiculously simple: it looked like this: [...] `model.safetensors`\n`optimizer`\n\nNext, it was time to write `load_checkpoint`. I started off by writing the `load_model`\nfunction to load up the safetensors file -- that's the one I showed earlier, back\nwhen I showed how the original A-to-A model learned how to map a poem to itself,\nand that if you asked it how to complete \"Every effort moves you\", it would respond\nwith \" you you you you you\" and so on.\n\n`load_checkpoint`\n`load_model`",
+      "score": 0.1360682,
+      "raw_content": null,
+      "favicon": "https://www.gilesthomas.com/images/favicons/apple-touch-icon.png"
+    },
+    {
+      "url": "https://teagasc.ie/wp-content/uploads/uploads/media/website/publications/2026/BEEF2026-Open-Day-Driving-Sustainable-Performance.pdf",
+      "title": "[PDF] BEEF 2026 - Teagasc",
+      "content": "... AI or natural service, unless there are problems with semen quality, AI technique or bull fertility. Conception rates reach a normal level in cows bred at",
+      "score": 0.020695398,
+      "raw_content": null,
+      "favicon": "https://teagasc.ie/apple-touch-icon.png"
+    },
+    {
+      "url": "https://www.getfancy.ai/article-geo-ethics-2026",
+      "title": "GEO ethics in 2026: no framework, growing stakes. - FancyAI",
+      "content": "AI systems “perform truth rather than presenting it” — they generate single authoritative-sounding answers without the disclaimers and confidence-interval",
+      "score": 0.019585585,
+      "raw_content": null,
+      "favicon": "https://getfancy.ai/assets/images/favicon.png"
+    },
+    {
+      "url": "https://www.instagram.com/p/DaYbJB6y5El",
+      "title": "Thanks, Dr. Rhode, for giving me everything I could have ... - Instagram",
+      "content": "He completed his postdoctoral research at the AI Research Lab, Hewlett Packard Labs, Hewlett Packard Enterprise, and currently serves as a full-time AI",
+      "score": 0.013989372,
+      "raw_content": null,
+      "favicon": "https://static.cdninstagram.com/rsrc.php/yY/r/5OCV_xUyQ5h.webp"
+    },
+    {
+      "url": "https://www.frontiersin.org/journals/sustainable-food-systems/articles/10.3389/fsufs.2026.1867930/full",
+      "title": "AI capability and organizational performance in halal food supply ...",
+      "content": "The paper undertakes an in-depth assessment of the added values offered by AI in relation to improved performance of organizations' systems in halal food chains",
+      "score": 0.011438395,
+      "raw_content": null,
+      "favicon": "https://www.frontiersin.org/favicons/apple-touch-icon.png"
+    },
+    {
+      "url": "https://www.facebook.com/HotHardware/posts/nvidia-is-rolling-out-a-revenue-sharing-and-credit-support-model-for-ai-cloud-pa/1611921767600046",
+      "title": "NVIDIA is rolling out a revenue-sharing and credit - Facebook",
+      "content": "NVIDIA is rolling out a revenue-sharing and credit- support model for AI cloud partners like Sharon AI and Firmus, tying GPU sales to long-term cloud earnings.",
+      "score": 0.010377202,
+      "raw_content": null,
+      "favicon": "https://z-m-static.xx.fbcdn.net/rsrc.php/yj/r/rvjuhHLwc7B.ico"
+    },
+    {
+      "url": "https://news.scranton.edu/archives/university-news.shtml",
+      "title": "University News | Royal News: July 6 2026",
+      "content": "Father Marina has served since 2021 as The University of Scranton's 29th president. He previously served as an administrator at institutions of higher learning",
+      "score": 0.00761923,
+      "raw_content": null,
+      "favicon": "https://www.scranton.edu/favicon.ico"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DacRdREipLe",
+      "title": "T.S. Mishra University on Instagram: \"POV",
+      "content": "... academic excellence, scientific temper, and ethical pharmaceutical education. From hands-on lab experiments to cutting-edge research, from rigorous",
+      "score": 0.0069098826,
+      "raw_content": null,
+      "favicon": "https://static.cdninstagram.com/rsrc.php/yY/r/5OCV_xUyQ5h.webp"
+    },
+    {
+      "url": "https://www.vanguard.com/pub/Pdf/sai075.pdf",
+      "title": "[PDF] Vanguard State Tax-Free Funds",
+      "content": "Stewardship Research & Policy (2024–2026) at. Vanguard. Investment stewardship officer. (2017–2020), treasurer (2015–2017), and controller. (2010–2015) of each",
+      "score": 0.006735196,
+      "raw_content": null,
+      "favicon": "https://investor.vanguard.com/corporate-portal/assets/favicon.ico"
+    },
+    {
+      "url": "https://www.instagram.com/reel/DaMnosWAvfh",
+      "title": "18th Summer School on Tribology Inaugurated at RGIPT Bengaluru ...",
+      "content": "Supported by ANRF and DRDO, the Summer School is committed to strengthening research, innovation, and capacity building in tribology and allied engineering",
+      "score": 0.0055253436,
+      "raw_content": null,
+      "favicon": "https://static.cdninstagram.com/rsrc.php/yY/r/5OCV_xUyQ5h.webp"
+    }
+  ],
+  "response_time": 5.04,
+  "request_id": "4d2daf9a-e110-4c61-9bc4-7aae9d77a102"
+}
