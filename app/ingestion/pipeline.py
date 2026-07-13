@@ -1,0 +1,94 @@
+from typing import List, Dict
+from app.ingestion.downloader import downloader
+from app.ingestion.extractor import extract_content
+from app.ingestion.language import detect_language
+from app.ingestion.hashing import generate_content_hash
+from app.storage.redis import redis_client
+from app.core.models import Article
+from app.storage.postgres import get_db
+from app.storage.repositories.article_repository import ArticleRepository
+from app.config.logging import logger
+
+async def process_articles(articles: List[Dict]) -> List[Dict]:
+    """Full ingestion pipeline with duplicate protection"""
+    processed = []
+    
+    for raw in articles:
+        url = raw.get("url")
+        if not url:
+            continue
+        if len(url) > 500:
+            logger.warning(f"Skipping article with URL longer than 500 chars: {url[:80]}...")
+            continue
+
+        # Проверка Redis cache
+        if redis_client.is_url_processed(url):
+            continue
+
+        # Скачиваем
+        html = downloader.download(url)
+        if not html:
+            continue
+
+        # Извлекаем
+        extracted = extract_content(html, url)
+        if not extracted or not extracted.get("text"):
+            continue
+
+        # Язык
+        detected_lang = detect_language(extracted["text"])
+        if detected_lang != "unknown":
+            extracted["language"] = detected_lang
+
+        # Hash
+        content_hash = generate_content_hash(extracted["text"])
+
+        # Сохранение в БД
+        with get_db() as db:
+            repo = ArticleRepository(db)
+            
+            try:
+                # Проверка на существующий URL
+                if repo.get_by_url(url):
+                    logger.debug(f"URL already exists in DB: {url}")
+                    redis_client.cache_url(url)
+                    continue
+
+                # Проверка на похожий контент по hash
+                if repo.get_by_hash(content_hash):
+                    logger.debug(f"Duplicate content by hash: {url}")
+                    redis_client.cache_url(url)
+                    continue
+
+                title = (extracted.get("title") or "No Title")[:490]
+                source = (extracted.get("source") or None)
+                if source:
+                    source = source[:190]
+
+                db_article = Article(
+                    url=extracted["url"],
+                    title=title,
+                    content=extracted.get("text"),
+                    language=extracted.get("language"),
+                    authors=extracted.get("authors", []),
+                    published_date=extracted.get("published_date"),
+                    source=source,
+                    hash=content_hash
+                )
+                
+                db.add(db_article)
+                repo.commit()
+                db.refresh(db_article)
+
+                extracted["id"] = db_article.id
+                processed.append(extracted)
+                redis_client.cache_url(url)
+                
+                logger.info(f"✓ Saved: {extracted['title'][:70]}...")
+
+            except Exception as e:
+                logger.error(f"DB save error for {url}: {e}")
+                db.rollback()
+
+    logger.info(f"Ingestion completed. Saved {len(processed)} new articles.")
+    return processed
