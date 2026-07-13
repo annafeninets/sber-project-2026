@@ -1,0 +1,192 @@
+{
+  "search_metadata": {
+    "id": "search_G6ZMRV4jp7t1m1E7Ak2X071E",
+    "status": "Success",
+    "created_at": "2026-07-07T05:51:33Z",
+    "request_time_taken": 1.54,
+    "parsing_time_taken": 0.02,
+    "total_time_taken": 1.56,
+    "request_url": "https://www.bing.com/search?form=PERE&q=quantization+accelerate+inference+large+language+models+2026&cc=US",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_G6ZMRV4jp7t1m1E7Ak2X071E.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_G6ZMRV4jp7t1m1E7Ak2X071E"
+  },
+  "search_parameters": {
+    "engine": "bing",
+    "q": "quantization accelerate inference large language models 2026",
+    "device": "desktop",
+    "country_code": "US",
+    "language": "en"
+  },
+  "search_information": {
+    "query_displayed": "quantization accelerate inference large language models 2026",
+    "total_results": 5170,
+    "page": 1,
+    "detected_location": "Lexington, Kentucky"
+  },
+  "organic_results": [
+    {
+      "position": 1,
+      "title": "AI Inference Optimization 2026: How Quantization, …",
+      "source": "Programming Helper",
+      "link": "https://www.programming-helper.com/tech/ai-inference-optimization-2026-techniques-reducing-llm-costs-10x",
+      "domain": "www.bing.com",
+      "displayed_link": "https://www.programming-helper.com › tech",
+      "snippet": "Quantization has emerged as the most impactful inference optimization technique in 2026, enabling models to run with dramatically reduced …",
+      "date": "Jan 30, 2026",
+      "favicon": "https://th.bing.com/th/id/ODF.BX5qk29QiPzW_37ZYUqTDQ?w=32&h=32&qlt=90&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 2,
+      "title": "[2601.00282] Can Large Language Models Still Explain Themselves ...",
+      "source": "arXiv.org",
+      "link": "https://arxiv.org/abs/2601.00282",
+      "domain": "www.bing.com",
+      "displayed_link": "https://arxiv.org › abs",
+      "snippet": "Quantization is widely used to accelerate inference and streamline the deployment of large language models (LLMs), yet its effects on self-explanations (SEs) remain unexplored.",
+      "rich_snippet": {
+        "extensions": [
+          "Cite as: arXiv:2601.00282 [cs.CL]",
+          "Comments: In submission"
+        ]
+      },
+      "date": "Jan 1, 2026",
+      "favicon": "https://th.bing.com/th/id/ODF.dp9T8NNxhhWmA5ThJ5khFg?w=32&h=32&qlt=91&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 3,
+      "title": "LLM Inference Optimization: 2026 Update | Wei’s Learning Notes",
+      "source": "wwucla.github.io",
+      "link": "https://wwucla.github.io/llm/inference optimization/2026/04/07/inference-optimization-2026-updates.html",
+      "domain": "www.bing.com",
+      "displayed_link": "https://wwucla.github.io › llm › inference optimization › inference-optimization...",
+      "snippet": "A high-level overview of the 2026 landscape for LLM serving, covering the evolving bottleneck transition from compute-bound to memory-bound.",
+      "date": "Apr 7, 2026",
+      "favicon": "https://th.bing.com/th/id/ODF.gkppZSyoAK5-LbHPbD7WwA?w=32&h=32&qlt=92&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 4,
+      "title": "A Comprehensive Study on Quantization Techniques for Large …",
+      "source": "arXiv.org",
+      "link": "https://arxiv.org/html/2411.02530v1",
+      "domain": "www.bing.com",
+      "displayed_link": "https://arxiv.org › html",
+      "snippet": "Quantization, a technique that reduces the precision of model values to a smaller set of discrete values, offers a promising solution by reducing the size of LLMs and accelerating inference.",
+      "date": "Oct 30, 2024",
+      "favicon": "https://th.bing.com/th/id/ODF.dp9T8NNxhhWmA5ThJ5khFg?w=32&h=32&qlt=93&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 5,
+      "title": "TurboQuant: Redefining AI efficiency with extreme …",
+      "source": "Google Research",
+      "link": "https://research.google/blog/turboquant-redefining-ai-efficiency-with-extreme-compression/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://research.google › blog › turboquant-redefining...",
+      "snippet": "We introduce a set of advanced theoretically grounded quantization algorithms that enable massive compression for large language models and vector …",
+      "date": "Mar 24, 2026",
+      "favicon": "https://th.bing.com/th/id/ODF.tZtFUGExASoFHcuXwqYUag?w=32&h=32&qlt=94&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 6,
+      "title": "LLM Inference Optimization in 2026: Quantization, Speculative …",
+      "source": "devstarsj.github.io",
+      "link": "https://devstarsj.github.io/2026/04/02/llm-inference-optimization-quantization-speculative-decoding-kv-cache-2026/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://devstarsj.github.io › llm-inference-optimization-quantization...",
+      "snippet": "LLM Inference Optimization in 2026: Quantization, Speculative Decoding, and KV Cache Strategies Running large language models in production is no longer just a research problem — it’s an …",
+      "date": "Apr 2, 2026",
+      "favicon": "https://th.bing.com/th/id/ODF.zLQc2m5S4CNJp1QWEJJd9w?w=32&h=32&qlt=95&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 7,
+      "title": "Model Quantization Guide: Run 70B LLMs in 4 Bits — …",
+      "source": "meta-intelligence.tech",
+      "link": "https://www.meta-intelligence.tech/en/insight-quantization",
+      "domain": "www.bing.com",
+      "displayed_link": "https://www.meta-intelligence.tech › en › insight-quantization",
+      "snippet": "Run 70B parameter LLMs on consumer GPUs using quantization. Complete guide to INT8, GPTQ, AWQ, NF4, and GGUF formats — with benchmark …",
+      "date": "Oct 12, 2025",
+      "favicon": "https://th.bing.com/th/id/ODF.fi3mOe89FTPJAYaDY92Q5Q?w=32&h=32&qlt=96&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 8,
+      "title": "Efficient LLM Inference Achieves Speedup With 4-bit",
+      "source": "Quantum Zeitgeist",
+      "link": "https://quantumzeitgeist.com/efficient-llm-inference-achieves-speedup/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://quantumzeitgeist.com › efficient-llm...",
+      "snippet": "This work presents a novel framework that successfully integrates weight pruning and low-bit quantization to accelerate large language model …",
+      "date": "Jan 9, 2026",
+      "favicon": "https://th.bing.com/th/id/ODF.E9ifm8e5gwWfVfXY-yn68w?w=32&h=32&qlt=97&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 9,
+      "title": "Accelerating large language models with NVFP4 …",
+      "source": "Red Hat Developer",
+      "link": "https://developers.redhat.com/articles/2026/02/04/accelerating-large-language-models-nvfp4-quantization",
+      "domain": "www.bing.com",
+      "displayed_link": "https://developers.redhat.com › articles › ...",
+      "snippet": "It combines the compactness of ultra-low-precision quantization with the flexibility of floating-point arithmetic, allowing large language models to be …",
+      "date": "Feb 4, 2026",
+      "favicon": "https://th.bing.com/th/id/ODF.gd_qLXtxCPVg2dWk-8BInQ?w=32&h=32&qlt=98&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 10,
+      "title": "LLM Inference Optimization and Quantization 2026",
+      "source": "zylos.ai",
+      "link": "https://zylos.ai/research/2026-01-15-llm-inference-optimization/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://zylos.ai › research",
+      "snippet": "Comprehensive guide to efficient LLM deployment covering quantization methods, inference frameworks, and production optimization techniques",
+      "date": "Jan 15, 2026",
+      "favicon": "https://th.bing.com/th/id/ODF.6DYktuttFEUw4ILJANdFjA?w=32&h=32&qlt=99&pcl=fffffa&o=6&pid=1.2"
+    }
+  ],
+  "inline_videos": [
+    {
+      "position": 1,
+      "title": "Deep Dive: Quantizing Large Language Models, part 1",
+      "link": "https://www.youtube.com/watch?v=kw7S-3s50uk",
+      "video_link": "https://th.bing.com/th/id/OM1.RirV9tAKeHRoDg_1764694798?pid=1.7",
+      "source": "YouTube",
+      "channel": "Julien Simon",
+      "is_adult": "false",
+      "views": 23900,
+      "duration": "40:28",
+      "date": "Mar 6, 2024",
+      "thumbnail": "https://th.bing.com/th/id/OVP.VfvySpPIVliT-1a-UcXAFwHgFo?w=233&h=131&c=8&rs=1&qlt=90&o=6&pid=1.7"
+    },
+    {
+      "position": 2,
+      "title": "Making Neural Networks Smaller: Quantization and Pruning",
+      "link": "https://www.youtube.com/watch?v=2qeEal55TEw",
+      "source": "YouTube",
+      "channel": "AI Council",
+      "is_adult": "false",
+      "views": 84,
+      "duration": "22:08",
+      "date": "2 weeks ago",
+      "thumbnail": "https://th.bing.com/th/id/OVP._pbJNcJYMcHkbVEuwoglzwHgFo?w=233&h=131&c=8&rs=1&qlt=90&o=6&pid=1.7"
+    },
+    {
+      "position": 3,
+      "title": "Deep Dive: Quantizing Large Language Models, part 2",
+      "link": "https://www.youtube.com/watch?v=fXBBwCIA0Ds",
+      "video_link": "https://th.bing.com/th/id/OM2.PDCu745ZhvoH2g_1775204533?pid=1.7",
+      "source": "YouTube",
+      "channel": "Julien Simon",
+      "is_adult": "false",
+      "views": 4500,
+      "duration": "27:13",
+      "date": "Mar 6, 2024",
+      "thumbnail": "https://th.bing.com/th/id/OVP.LSUltPHpqwG0FjJYEQ4JdQHgFo?w=233&h=131&c=8&rs=1&qlt=90&o=6&pid=1.7"
+    }
+  ],
+  "pagination": {
+    "current": 1,
+    "next": "https://www.bing.com/search?q=quantization+accelerate+inference+large+language+models+2026&qs=n&cc=US&rdr=1&rdrig=012430B9EC2B431FB1DA007A58D8318C&FPIG=D255011606DE45C7920C9AB34B5BC542&first=11&FORM=PORE",
+    "other_pages": {
+      "2": "https://www.bing.com/search?q=quantization+accelerate+inference+large+language+models+2026&qs=n&cc=US&rdr=1&rdrig=012430B9EC2B431FB1DA007A58D8318C&FPIG=D255011606DE45C7920C9AB34B5BC542&first=11&FORM=PERE",
+      "3": "https://www.bing.com/search?q=quantization+accelerate+inference+large+language+models+2026&qs=n&cc=US&rdr=1&rdrig=012430B9EC2B431FB1DA007A58D8318C&FPIG=D255011606DE45C7920C9AB34B5BC542&first=21&FORM=PERE1"
+    }
+  }
+}

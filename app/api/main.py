@@ -13,6 +13,15 @@ from app.core.schemas import TopicResponse, UserCreate, UserResponse
 from app.pipeline import run_search, run_topic, run_all_active_topics
 from app.processing.embeddings import embedding_model
 from app.storage.qdrant import qdrant_client
+from fastapi.responses import PlainTextResponse
+
+from app.opencode_runner import (
+    OpenCodeError,
+    OpenCodeTimeoutError,
+    run_opencode_news_summary,
+)
+from app.schemas import SummarizeNewsRequest
+
 
 app = FastAPI(title="AI News Aggregator API")
 
@@ -272,6 +281,19 @@ async def get_user_topics(user_id: int, db=Depends(get_db)):
         raise HTTPException(status_code=404, detail="User not found")
     return list(repo.list_topics(user_id))
 
+@app.post("/summarize-news", response_class=PlainTextResponse)
+def summarize_news(payload: SummarizeNewsRequest) -> PlainTextResponse:
+    if not payload.articles:
+        raise HTTPException(status_code=400, detail="articles must not be empty")
+
+    try:
+        summary = run_opencode_news_summary(payload)
+    except OpenCodeTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except OpenCodeError as exc:
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+    return PlainTextResponse(summary, media_type="text/plain; charset=utf-8")
 
 @app.get("/users/{user_id}/feed")
 async def get_user_feed(user_id: int, limit_per_topic: int = 20, db=Depends(get_db)):

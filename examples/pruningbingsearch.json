@@ -1,0 +1,185 @@
+{
+  "search_metadata": {
+    "id": "search_mpO7djkNqos9QrJ1LvAPE9xq",
+    "status": "Success",
+    "created_at": "2026-07-07T03:38:56Z",
+    "request_time_taken": 1.55,
+    "parsing_time_taken": 0.02,
+    "total_time_taken": 1.58,
+    "request_url": "https://www.bing.com/search?form=PERE&q=%D0%BF%D1%80%D1%83%D0%BD%D0%B8%D0%BD%D0%B3&cc=US",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_mpO7djkNqos9QrJ1LvAPE9xq.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_mpO7djkNqos9QrJ1LvAPE9xq"
+  },
+  "search_parameters": {
+    "engine": "bing",
+    "q": "прунинг",
+    "device": "desktop",
+    "country_code": "US",
+    "language": "en"
+  },
+  "search_information": {
+    "query_displayed": "прунинг",
+    "page": 1,
+    "detected_location": "Colorado Springs, Colorado"
+  },
+  "organic_results": [
+    {
+      "position": 1,
+      "title": "Синаптический прунинг — Википедия",
+      "source": "Википедию",
+      "link": "https://ru.wikipedia.org/wiki/Синаптический_прунинг",
+      "domain": "www.bing.com",
+      "displayed_link": "https://ru.wikipedia.org › wiki › Синаптический_прунинг",
+      "snippet": "Синаптический прунинг («нейрональный прунинг», англ. Synaptic pruning) — сокращение числа синапсов или нейронов для повышения эффективности нейросети, удаления избыточных связей.",
+      "favicon": "https://th.bing.com/th/id/ODF.INhCOd4qElPoejfhZYl17A?w=32&h=32&qlt=90&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 2,
+      "title": "Synaptic pruning - Wikipedia",
+      "source": "Wikipedia",
+      "link": "https://en.wikipedia.org/wiki/Synaptic_pruning",
+      "domain": "www.bing.com",
+      "displayed_link": "https://en.wikipedia.org › wiki › Synaptic_pruning",
+      "snippet": "Synaptic pruning is the process of elimination or weakening. Though it occurs throughout the lifespan of a mammal, the most active period of synaptic pruning in the development of the nervous system occurs between early childhood and the onset of puberty in many mammals, including humans. Pruning starts near the time of birth and continues into one's late 20s. During elimination of a synapse, the axon withdraws or die…",
+      "favicon": "https://th.bing.com/th/id/ODF.INhCOd4qElPoejfhZYl17A?w=32&h=32&qlt=91&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 3,
+      "title": "Избыточный синаптический прунинг и шизофрения",
+      "source": "synaps-center.ru",
+      "link": "https://synaps-center.ru/tpost/hzo0situ91-izbitochnii-sinapticheskii-pruning-i-shi",
+      "domain": "www.bing.com",
+      "displayed_link": "https://synaps-center.ru › tpost",
+      "snippet": "В настоящее время эти данные подтверждены позитронно-эмиссионной томографией (ПЭТ): при шизофрении прунинг происходит слишком активно, плотность синапсов …",
+      "date": "Dec 22, 2024",
+      "favicon": "https://th.bing.com/th/id/ODF.R0MIYObZA7kcbbL4kPwzDQ?w=32&h=32&qlt=92&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 4,
+      "title": "Прунинг нейронных сетей (фитнес бывает полезен не …",
+      "source": "Habr",
+      "link": "https://habr.com/ru/articles/575520/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://habr.com › ru › articles",
+      "snippet": "Всем привет! В данном посте я хотел бы рассказать про весьма интересную и важную деятельность в области глубокого обучения как …",
+      "date": "Aug 31, 2021",
+      "favicon": "https://th.bing.com/th/id/ODF.usKGYwe_mI0RIwCo0-s6CA?w=32&h=32&qlt=93&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 5,
+      "title": "Что такое синаптический прунинг и почему из-за него нельзя …",
+      "source": "good-talk.ru",
+      "link": "https://good-talk.ru/blog/chto-takoe-sinapticheskiy-pruning-i-pochemu-eto-vazhno-dlya-izucheniya-angliyskogo/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://good-talk.ru › blog › chto-takoe-sinapticheski...",
+      "snippet": "Объясняем синаптический прунинг это простыми словами. Вы поймете, почему важно регулярно повторять материал и как правильно учить английские слова, чтобы они …",
+      "date": "Feb 27, 2026",
+      "favicon": "https://th.bing.com/th/id/ODLS.A2450BEC-5595-40BA-9F13-D9EC6AB74B9F?w=32&h=32&qlt=94&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 6,
+      "title": "Синаптический прунинг механизмы значимость при …",
+      "source": "Сарклиник",
+      "link": "https://sarclinic.ru/o-kompanii/stati/114-drugie-zabolevaniya/sinapticheskij-pruning-mexanizmyi-znachimost-pri-ras-drugix-boleznyax",
+      "domain": "www.bing.com",
+      "displayed_link": "https://sarclinic.ru › o-kompanii › stati",
+      "snippet": "Синаптический прунинг, интегрирующий иммунные, трофические и активность-зависимые сигналы, представляет собой ключевой механизм …",
+      "favicon": "https://th.bing.com/th/id/ODF.GLlgwZ5SI6vU75YarPB-hA?w=32&h=32&qlt=95&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 7,
+      "title": "Синаптический прунинг | это... Что такое Синаптический прунинг?",
+      "source": "Словари и энциклопедии на Академике",
+      "link": "https://dic.academic.ru/dic.nsf/ruwiki/682635",
+      "domain": "www.bing.com",
+      "displayed_link": "https://dic.academic.ru › dic.nsf › ruwiki",
+      "snippet": "Синаптический прунинг (« нейрональный прунинг », англ. Synaptic pruning) — сокращение числа синапсов или нейронов для повышения эффективности нейросети, удаления избыточных связей.",
+      "favicon": "https://th.bing.com/th/id/ODF.0xMkeo75xodNzpMNhviWBw?w=32&h=32&qlt=96&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 8,
+      "title": "Что такое синаптический прунинг? - TechInsider",
+      "source": "TechInsider",
+      "link": "https://www.techinsider.ru/science/313512-chto-takoe-sinapticheskiy-pruning/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://www.techinsider.ru › science",
+      "snippet": "Знаете ли вы, чем принципиально отличается мозг ребенка от мозга взрослого? Тем, что у ребенка гораздо больше синаптических связей, и …",
+      "date": "Jan 8, 2017",
+      "favicon": "https://th.bing.com/th/id/ODF.DqD3YKOmeXFivREUFfGF0w?w=32&h=32&qlt=97&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 9,
+      "title": "Прунинг - YouTube",
+      "source": "YouTube",
+      "link": "https://www.bing.com/videos/riverview/relatedvideo?cc=US&q=прунинг&qs=n&rdr=1&rdrig=9AA6615115CA4606A447BC701760CD23&ru=/search?cc=US&q=%D0%BF%D1%80%D1%83%D0%BD%D0%B8%D0%BD%D0%B3&qs=n&form=PERE&rdr=1&rdrig=9AA6615115CA4606A447BC701760CD23&mmscn=vwrc&mid=3E53E680F93AD423EDD03E53E680F93AD423EDD0&FORM=WRVORC&ntb=1&msockid=62d57ec079b511f1895f3601ea91cda7",
+      "domain": "www.bing.com",
+      "displayed_link": "https://www.youtube.com › shorts",
+      "snippet": "ПрунингВячеслав Дубынин (нейрофизиолог и доктором биологических наук) на подкасте у Глеба Соломина ...",
+      "rich_snippet": {
+        "extensions": [
+          "Author: ПРО МОЗГ",
+          "Views: 7.7K"
+        ]
+      },
+      "date": "Mar 29, 2026",
+      "favicon": "https://th.bing.com/th/id/ODF.MrzzDTMlZsq_k5DWWmv7Hw?w=32&h=32&qlt=98&pcl=fffffa&o=6&pid=1.2"
+    },
+    {
+      "position": 10,
+      "title": "Что происходит в мозге подростка? Прунинг.",
+      "source": "B17.ru — Сайт психологов",
+      "link": "https://www.b17.ru/article/564026/",
+      "domain": "www.bing.com",
+      "displayed_link": "https://www.b17.ru › article",
+      "snippet": "Вы когда-нибудь слышали термин прунинг? Это процесс, активно происходящий в головном мозге подростка, у которого есть как огромные плюсы и потенциал, так и минусы.",
+      "date": "Sep 18, 2024",
+      "favicon": "https://th.bing.com/th/id/ODF.EVziteIXSIBqr4f2xTqsAA?w=32&h=32&qlt=99&pcl=fffffa&o=6&pid=1.2"
+    }
+  ],
+  "inline_videos": [
+    {
+      "position": 1,
+      "title": "Как начать использовать прунинг | Ускорение нейросетей",
+      "link": "https://www.youtube.com/watch?v=wT-PoLgufpE",
+      "source": "YouTube",
+      "channel": "DeepSchool",
+      "is_adult": "false",
+      "views": 470,
+      "duration": "8:13",
+      "date": "9 months ago",
+      "thumbnail": "https://th.bing.com/th/id/OVP.RG3hXPa-sJ2jxcs_RL7JIwEsDh?w=233&h=131&c=8&rs=1&qlt=90&o=6&pid=1.7"
+    },
+    {
+      "position": 2,
+      "title": "Pruning",
+      "link": "https://www.youtube.com/watch?v=xlP8iqO8TlY",
+      "source": "YouTube",
+      "channel": "ПРО МОЗГ",
+      "is_adult": "false",
+      "views": 7700,
+      "duration": "1:34",
+      "date": "3 months ago",
+      "thumbnail": "https://th.bing.com/th/id/OVP.WAyzxtlr6IfScqxSHcOtNgDKFo?w=233&h=131&c=8&rs=1&qlt=90&o=6&pid=1.7"
+    },
+    {
+      "position": 3,
+      "title": "Soviet SCIENTISTS have uncovered the secret of laziness | how the brain blocks success",
+      "link": "https://www.youtube.com/watch?v=vDkWvCYqqGg",
+      "source": "YouTube",
+      "channel": "Проводник Смыслов",
+      "is_adult": "false",
+      "views": 2100,
+      "duration": "10:30",
+      "date": "5 months ago",
+      "thumbnail": "https://th.bing.com/th/id/OVP.xyursYzWV0cnwWRcxIgtPAHgFo?w=233&h=131&c=8&rs=1&qlt=90&o=6&pid=1.7"
+    }
+  ],
+  "pagination": {
+    "current": 1,
+    "next": "https://www.bing.com/search?cc=US&q=%d0%bf%d1%80%d1%83%d0%bd%d0%b8%d0%bd%d0%b3&qs=n&rdr=1&rdrig=9AA6615115CA4606A447BC701760CD23&FPIG=65954F934B9B4246860662607E7869EE&first=11&FORM=PORE",
+    "other_pages": {
+      "2": "https://www.bing.com/search?cc=US&q=%d0%bf%d1%80%d1%83%d0%bd%d0%b8%d0%bd%d0%b3&qs=n&rdr=1&rdrig=9AA6615115CA4606A447BC701760CD23&FPIG=65954F934B9B4246860662607E7869EE&first=11&FORM=PERE",
+      "3": "https://www.bing.com/search?cc=US&q=%d0%bf%d1%80%d1%83%d0%bd%d0%b8%d0%bd%d0%b3&qs=n&rdr=1&rdrig=9AA6615115CA4606A447BC701760CD23&FPIG=65954F934B9B4246860662607E7869EE&first=21&FORM=PERE1"
+    }
+  }
+}

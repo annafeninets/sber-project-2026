@@ -1,0 +1,269 @@
+{
+  "search_metadata": {
+    "id": "search_G6ZMRV4jp7t1mQNmVk2X071E",
+    "status": "Success",
+    "created_at": "2026-07-07T02:30:06Z",
+    "request_time_taken": 1.64,
+    "parsing_time_taken": 0.1,
+    "total_time_taken": 1.74,
+    "request_url": "https://www.google.com/search?q=HTAP+database+after%3A2026-06-30&oq=HTAP+database+after%3A2026-06-30&gl=us&hl=en&num=10",
+    "html_url": "https://www.searchapi.io/api/v1/searches/search_G6ZMRV4jp7t1mQNmVk2X071E.html",
+    "json_url": "https://www.searchapi.io/api/v1/searches/search_G6ZMRV4jp7t1mQNmVk2X071E"
+  },
+  "search_parameters": {
+    "engine": "google",
+    "q": "HTAP database after:2026-06-30",
+    "device": "desktop",
+    "hl": "en",
+    "gl": "us",
+    "num": 10
+  },
+  "search_information": {
+    "query_displayed": "HTAP database after:2026-06-30",
+    "total_results": 728,
+    "time_taken_displayed": 0.31,
+    "detected_location": "Unknown",
+    "has_no_results_for": false
+  },
+  "ai_overview": {
+    "text_blocks": [
+      {
+        "type": "paragraph",
+        "answer": "An HTAP (Hybrid Transactional/Analytical Processing) database is a system that allows both fast operational transactions (OLTP) and complex, real-time analytics (OLAP) to run on the exact same data. It eliminates the need for data warehousing and ETL pipelines, giving your applications immediate access to real-time data.",
+        "reference_indexes": [
+          0,
+          6,
+          1,
+          7
+        ]
+      },
+      {
+        "type": "paragraph",
+        "answer": "To understand how it works and what options are available, consider these key aspects:"
+      },
+      {
+        "type": "unordered_list",
+        "items": [
+          {
+            "type": "paragraph",
+            "answer": "Why it's needed: Traditionally, running heavy analytics slowed down transactional systems. Companies solved this by building ETL pipelines to copy data to separate analytical databases, but this resulted in data delays and architecture bloat. HTAP solves this by acting as a single source of truth"
+          }
+        ]
+      }
+    ],
+    "markdown": "An HTAP (Hybrid Transactional/Analytical Processing) database is a system that allows both fast operational transactions (OLTP) and complex, real-time analytics (OLAP) to run on the exact same data. It eliminates the need for data warehousing and ETL pipelines, giving your applications immediate access to real-time data. [0](https://www.singlestore.com/blog/what-is-htap/) [6](https://www.phoenixdata.ai/glossary/hybrid-transactional-analytical-processing) [1](https://en.wikipedia.org/wiki/Hybrid_transactional/analytical_processing) [7](https://medium.com/@yezendla/hybrid-transactional-analytical-processing-htap-databases-45086297f97a)\n\nTo understand how it works and what options are available, consider these key aspects:\n\n- Why it's needed: Traditionally, running heavy analytics slowed down transactional systems. Companies solved this by building ETL pipelines to copy data to separate analytical databases, but this resulted in data delays and architecture bloat. HTAP solves this by acting as a single source of truth\n\n[[0] - Beginner's Guide to HTAP Databases](https://www.singlestore.com/blog/what-is-htap/)\n[[1] - Hybrid transactional/analytical processing - Wikipedia](https://en.wikipedia.org/wiki/Hybrid_transactional/analytical_processing)\n[[2] - Unifying OLTP and OLAP: HTAP databases, zero-ETL, and best-of ...](https://clickhouse.com/resources/engineering/unifying-oltp-and-olap)\n[[3] - HTAP Demystified: Defining a Modern Data Architecture - TiDB](https://www.pingcap.com/blog/htap-demystified-defining-modern-data-architecture-tidb/)\n[[4] - Hybrid transactional and analytical processing on Bigtable](https://cloud.google.com/blog/products/databases/hybrid-transactional-and-analytical-processing-on-bigtable/)\n[[5] - Exploring TiDB: A Leading Open-Source HTAP Database](https://www.pingcap.com/article/exploring-tidb-a-leading-open-source-htap-database/)\n[[6] - Hybrid Transactional/Analytical Processing (HTAP) - PhoenixAI](https://www.phoenixdata.ai/glossary/hybrid-transactional-analytical-processing)\n[[7] - Hybrid Transactional/Analytical Processing (HTAP) databases](https://medium.com/@yezendla/hybrid-transactional-analytical-processing-htap-databases-45086297f97a)\n[[8] - HTAP (Hybrid Transactional + Analytical Processing) for Real-Time ...](https://medium.com/@manik.ruet08/htap-hybrid-transactional-analytical-processing-for-real-time-decision-making-27dff1761552)",
+    "reference_links": [
+      {
+        "index": 0,
+        "title": "Beginner's Guide to HTAP Databases",
+        "link": "https://www.singlestore.com/blog/what-is-htap/",
+        "snippet": "Beginner's Guide to HTAP Database * Before HTAP – Separate Transactions and Analytics. HTAP combines different kinds of data proce...",
+        "source": "SingleStore",
+        "favicon": "https://encrypted-tbn3.gstatic.com/faviconV2?url=https://www.singlestore.com&client=AIM&size=16&type=FAVICON&fallback_opts=TYPE,SIZE,URL",
+        "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTXZ3jOoAkTu7W_OX2JMOPSBajtM2zS2PemOVqrmlRNm7VdQAmkAznCEHGaoWzpbfTFnQrxOQ"
+      },
+      {
+        "index": 1,
+        "title": "Hybrid transactional/analytical processing - Wikipedia",
+        "link": "https://en.wikipedia.org/wiki/Hybrid_transactional/analytical_processing",
+        "snippet": "HTAP allows advanced analytics to be run in real time on \"in flight\" transaction data, providing an architecture that empowers use...",
+        "source": "Wikipedia",
+        "favicon": "https://encrypted-tbn1.gstatic.com/faviconV2?url=https://en.wikipedia.org&client=AIM&size=16&type=FAVICON&fallback_opts=TYPE,SIZE,URL"
+      },
+      {
+        "index": 2,
+        "title": "Unifying OLTP and OLAP: HTAP databases, zero-ETL, and best-of ...",
+        "link": "https://clickhouse.com/resources/engineering/unifying-oltp-and-olap",
+        "snippet": "What is OLTP and what is OLAP? # * OLTP (Online Transaction Processing, sometimes called an OLTP database) handles the reads and w...",
+        "source": "ClickHouse",
+        "favicon": "https://encrypted-tbn1.gstatic.com/faviconV2?url=https://clickhouse.com&client=AIM&size=16&type=FAVICON&fallback_opts=TYPE,SIZE,URL",
+        "thumbnail": "https://encrypted-tbn2.gstatic.com/images?q=tbn:ANd9GcRy0Cdo6e1VDDY0rEpGtXixMLbmRH98pCjnXN8W-sQu8T1shcDHTEmXQMjfNw"
+      },
+      {
+        "index": 3,
+        "title": "HTAP Demystified: Defining a Modern Data Architecture - TiDB",
+        "link": "https://www.pingcap.com/blog/htap-demystified-defining-modern-data-architecture-tidb/",
+        "snippet": "TiDB is the only open source, MySQL-compatible distributed SQL database that provides HTAP capabilities. It has been adopted as th...",
+        "source": "TiDB",
+        "favicon": "https://encrypted-tbn0.gstatic.com/faviconV2?url=https://www.pingcap.com&client=AIM&size=16&type=FAVICON&fallback_opts=TYPE,SIZE,URL",
+        "thumbnail": "https://encrypted-tbn3.gstatic.com/images?q=tbn:ANd9GcQ7DAvPEGKLgejQnXn_Zncs-XmgimyeslTnBGk50n9iYkWEY5f8QRScvY3Qqb76A1atBwK--A"
+      },
+      {
+        "index": 4,
+        "title": "Hybrid transactional and analytical processing on Bigtable",
+        "link": "https://cloud.google.com/blog/products/databases/hybrid-transactional-and-analytical-processing-on-bigtable/",
+        "snippet": "Google Bigtable is a fully managed, NoSQL database service that's used across financial, healthcare and retail industries for stor...",
+        "source": "Google Cloud",
+        "favicon": "https://encrypted-tbn0.gstatic.com/faviconV2?url=https://cloud.google.com&client=AIM&size=16&type=FAVICON&fallback_opts=TYPE,SIZE,URL",
+        "thumbnail": "https://encrypted-tbn2.gstatic.com/images?q=tbn:ANd9GcSChh2P2J-__SeBCrj6z2NZLhOQyboJckCKbWhf1vtKpbX2XrSpoOWI1X8Tlg"
+      },
+      {
+        "index": 5,
+        "title": "Exploring TiDB: A Leading Open-Source HTAP Database",
+        "link": "https://www.pingcap.com/article/exploring-tidb-a-leading-open-source-htap-database/",
+        "snippet": "TiDB's Foundations and Open Source Integration. At its core, TiDB is an open-source, MySQL-compatible distributed SQL database tha...",
+        "source": "TiDB",
+        "favicon": "https://encrypted-tbn0.gstatic.com/faviconV2?url=https://www.pingcap.com&client=AIM&size=16&type=FAVICON&fallback_opts=TYPE,SIZE,URL"
+      },
+      {
+        "index": 6,
+        "title": "Hybrid Transactional/Analytical Processing (HTAP) - PhoenixAI",
+        "link": "https://www.phoenixdata.ai/glossary/hybrid-transactional-analytical-processing",
+        "snippet": "Hybrid Transactional/Analytical Processing (HTAP) Hybrid Transactional/Analytical Processing (HTAP) refers to a database architect...",
+        "source": "phoenixdata.ai",
+        "favicon": "https://encrypted-tbn1.gstatic.com/faviconV2?url=https://www.phoenixdata.ai&client=AIM&size=16&type=FAVICON&fallback_opts=TYPE,SIZE,URL",
+        "thumbnail": "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcTSg2jARI9Fy1ERAQXvdqKvh4JQEmqX1BWLI_vgMz7cJLfzuDKqJCp1pd_B-waZ3MC8AGdq6w"
+      },
+      {
+        "index": 7,
+        "title": "Hybrid Transactional/Analytical Processing (HTAP) databases",
+        "link": "https://medium.com/@yezendla/hybrid-transactional-analytical-processing-htap-databases-45086297f97a",
+        "snippet": "What is HTAP database system: Hybrid Transactional/Analytical Processing (HTAP) database systems is the combination of OLTP and OL...",
+        "source": "Medium",
+        "favicon": "https://encrypted-tbn2.gstatic.com/faviconV2?url=https://medium.com&client=AIM&size=16&type=FAVICON&fallback_opts=TYPE,SIZE,URL",
+        "thumbnail": "https://encrypted-tbn1.gstatic.com/images?q=tbn:ANd9GcRPdR3ny7WlPVwUwEpcFrIggSRoeOlCJE98IAfa7SmKMXoyquNbIbPOBNQfryHXADkRriWxxw"
+      },
+      {
+        "index": 8,
+        "title": "HTAP (Hybrid Transactional + Analytical Processing) for Real-Time ...",
+        "link": "https://medium.com/@manik.ruet08/htap-hybrid-transactional-analytical-processing-for-real-time-decision-making-27dff1761552",
+        "snippet": "Popular HTAP Platforms Several modern databases are designed for HTAP workloads: TiDB: Distributed SQL database supporting both OL...",
+        "source": "Medium",
+        "favicon": "https://encrypted-tbn2.gstatic.com/faviconV2?url=https://medium.com&client=AIM&size=16&type=FAVICON&fallback_opts=TYPE,SIZE,URL"
+      }
+    ]
+  },
+  "organic_results": [
+    {
+      "position": 1,
+      "title": "LTAP vs CDC and HTAP: What's the difference",
+      "link": "https://www.linkedin.com/posts/mateizaharia_from-monolith-to-lakebase-to-ltap-rethinking-activity-7478113058238775297-_hgG",
+      "source": "LinkedIn · Matei Zaharia",
+      "domain": "www.linkedin.com",
+      "displayed_link": "130+ reactions",
+      "snippet": "LTAP runs two separate engines (Postgres and DBSQL) on a single data copy. It avoids the compatibility sacrifices of traditional HTAP, which tried to force one ...",
+      "snippet_highlighted_words": [
+        "LTAP runs two separate engines (Postgres and DBSQL"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAm0lEQVR4AWP4//8/RRhMyLfs3sNQvOk/KRikB24ATNB2yhEQJtoQuAEwzVAAYtPVAMJe4Cjf8l+0bsd/RkIGQAGc/ej9t/+TDt/7/+vPXzD/6Yfv/+2nHSXWAAT49P33/z9//4HZl559JM2Aqm3XwXyXGcfA/H///pFmgFj9DjCfp3IrTIgkA5ADbbAbQA6mKDPp9x7YBTOAIgwAVba5DGceMlQAAAAASUVORK5CYII="
+    },
+    {
+      "position": 2,
+      "title": "AlloyDB Omni: Secure, hybrid database modernization for ...",
+      "link": "https://cloud.google.com/blog/products/databases/alloydb-omni-secure-hybrid-database-modernization-for-finance",
+      "source": "Google Cloud",
+      "domain": "cloud.google.com",
+      "displayed_link": "https://cloud.google.com › blog › products › databases",
+      "snippet": "Real-time analytics (HTAP): An intelligent, built-in columnar engine accelerates analytical queries by up to 100x. This enables instant, local business ...",
+      "snippet_highlighted_words": [
+        "HTAP"
+      ],
+      "date": "6 days ago",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAACjUlEQVR4AWKgBIyCV86mHCBMZ0tNALTVQ4AdQRSF4WCwiW3btm3btr2JzW1s27btLLPJ2OxodPPXGFXDzuJ7fnXObXYidAXO4EqsM1ihvvtfk5aJDf0OSQO/abRE/ceu8Da4hwhIOkXgHtpkZVM7sUA//IFklGvn1nJs9NqwDuutfh3WWU6ZmbwHXCCZcXjsRum9ykMo4IIemdnnPhADCx/YSvcU9RpW3OSEq+DEfFAmveEO3h0bb0sl/BFGeHdoVAkFYlVSn+FRosmTWmdt49khPQWa+XRu5OI3pLYETK4qQXMqSvDi8hI4o7IEzqz07PfBfOXC7znmMF0X+q1020WQBUnGBc3SLBAwrvqy0PUl5M/J3BJ2w1kIixZ2N5ofrx9gnun/TFoE51SoxjJjcNg9BycW7hF22ylIBaaBMg63eK6jLcH+NmwFH/TQnhUqHC6QDHiDfIYS9zQF9GcFi5SBDySD3rDlihgKrEocbDwrWMSBRbZlJhz11BqGApMShxrPChapwf78pgmwcAFNUA1j+N0r0+SaAvnQAhdgaQp867A+tIYq0IPFLE2BCwQWSHag1uKze4bJDWdFaIHYEpKMhR6qwBCIRgu77qaxW0I0hhgLqGltK7DOqmUswCYdZNgC45DDhulzYJzhQByktkAH+GkKvEIdGwrUwStIUqF+6KAOrCIE3Ute4C+X3nc3i1qNTg3ch1VaJ4ZvUOe7WegOnkMgGvfUZTvuWjAveYFPNwvL8LOdhKBUsVBmJb2fqGt73OQqvNPpXsZQGwrc0t0L6uDNZ/PkdhV4A/2xRYF8vc90P9Hw1EA/+wuog846gnypHrWE50EHFj8FLxsKeOGUOuLxb3zo9o2CUQAAQTP7qwJoUEkAAAAASUVORK5CYII="
+    },
+    {
+      "position": 3,
+      "title": "YonData: AI Data Platform | ChatBI, HTAP Analytics & Second ...",
+      "link": "https://www.youtube.com/watch?v=95_mPjt_Ucc",
+      "source": "YouTube · 越南用友",
+      "domain": "www.youtube.com",
+      "displayed_link": "5 days ago",
+      "snippet": "HTAP unified data warehouse: combines transactional and analytical processing on a single platform · In-database stream computing engine: real-time data ...",
+      "snippet_highlighted_words": [
+        "HTAP unified data warehouse"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAh0lEQVR4AWP4//8/RXgwGMBgzA/EU4H4DBA/B+JPQPwfB/4EVXMGqocfZMAMkCSZeCrIgKsUGHAFZMAXrJIZbf//u+cQMuATA07JCcv+g8H2o///a4bgNASvAXDw4+f//xYJWNVR7AKKw4AqsTCdknQAS4nTgPgsEL8glBKhas5A9fAPfGYCADVteZOv2+CaAAAAAElFTkSuQmCC",
+      "video": {
+        "link": "https://encrypted-vtbn0.gstatic.com/video?q=tbn:ANd9GcS6zerRPpSFW9L9j6-w1gjB__MDiGnnPCXrnA",
+        "length": "3:19"
+      },
+      "thumbnail": "data:image/jpeg;base64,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"
+    },
+    {
+      "position": 4,
+      "title": "alibaba/neug: High-performance embedded graph ...",
+      "link": "https://github.com/alibaba/neug",
+      "source": "GitHub",
+      "domain": "github.com",
+      "displayed_link": "https://github.com › alibaba › neug",
+      "snippet": "NeuG (pronounced \"new-gee\") is a graph database for HTAP (Hybrid Transactional/Analytical Processing) workloads. It provides two modes that you can switch ...",
+      "snippet_highlighted_words": [
+        "NeuG"
+      ],
+      "date": "3 days ago",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAeFBMVEUjHyAiHyAjHiAiHiAgHB0UDRAAAAAaFReEgoPBwMDf39/v7++2trb///+xsLBzcnL+/v5qaGmWlZWMiosJAAAMAAUeGRtCP0Chn6BZV1hRT1A2MjPZ2dlfXV08OTpKSEjQz89lY2MXEhR9e3z19fXHxsbn5+cqJifS2g27AAABfElEQVR4AWVRBaLkUAjjGUzdfdz2/jdcoLLyU6PQlBAAwDBgg9nuZousBef47gMqgge7Fvgra53lEtIpipMkjk4BvZO03X7kgk+zAzmFo40xDovsb5QVMscpzWHNCcHxaHDntqfsB4rOqqx+4JdxivZ8Oud8X3pVjGeOLx3OxZXoWtywqzhxR6HSxJ2yBwE9e+/7Zw9PlXcjZmIkxeqpUyueLx2oBXD4Xn8iNTnd1ijhlF+E+Aq7rzJeOHEqAw/9LIE2gN11umSMoRc9jInU6b1ppYp66G/CPAWrTutpQyPFaw++l+CD8AcG72Jw5zj6CnXmcF9iqy3PyGE3bovoVBS124pqGcD/YvN4LfHILgFV+TdTkJd1IvusXkvxuW92bLWJwySLu/GeomhF3Wn2RY6ZCXQtsxGf6MUfVN576Xe/nsM7K7+JyFuLyfUJByh8OIU7M+rIbIM5Pj1OH2YaywI+M3ony1nL1lggRH13iLTayGqMAGA95eb22JjfaOUa5/ipzPYAAAAASUVORK5CYII="
+    },
+    {
+      "position": 5,
+      "title": "Huawei Cloud TaurusDB offers Hybrid Transactional and ...",
+      "link": "https://www.facebook.com/HuaweiCloudAPAC/videos/huawei-cloud-taurusdb-offers-hybrid-transactional-and-analytical-processing-htap/2138984303334157/",
+      "source": "Facebook · Huawei Cloud APAC",
+      "domain": "www.facebook.com",
+      "displayed_link": "2 reactions",
+      "snippet": "Huawei Cloud TaurusDB offers Hybrid Transactional and Analytical Processing (HTAP) data architecture, using a column-based storage engine and Single ...",
+      "snippet_highlighted_words": [
+        "Huawei Cloud TaurusDB"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAXVBMVEVHcEwHZv8HaP8IZ/8IZ/8IZv8IaP8IZ/8HZv8Haf8IZ/8IaP8IZ/8AXv8AV/8AYv+SqP/P1//m6//e5f9wlP////+tvP9jiv82c/8IZ/8Iaf+fsf////////8AW/+wrobhAAAAH3RSTlMAM4bC6v1h7v8Z3UL///////7/////////wRiFwenBhp/Z0gAAAOhJREFUeAFtk0UWwzAMBWWHFHOZe/9bBn9Nr7Mdg5AiQjZt17WNFFTTDxwZ+kKNigvUmJw2XGF0dByx1jlnPTPDjiYqDofj8XQ4L9bsL6vozpedq13/3eJk4G+XXPIac8zBHUs5EIl48Q4Tws3ziiAZ5f7j3Vq7O5b0iOGE1Z0cRxpqS3mwSbbU4VHndukW8GwHiQ/BzUO2KceIw7MIqJBHyIZk/WwKSv6KcD/frlsqt/P5joBELJ+3iNZD8YDC/82zz1pWS5U1u5bmmY1JLdMQmVoaOIxmIdVYDXWUxVAD8Xp/FvnN1mEG0f0e5ixC4ikAAAAASUVORK5CYII="
+    },
+    {
+      "position": 6,
+      "title": "Databricks LTAP and the Unfinished Problem of Unified Data",
+      "link": "https://regatta.dev/blog/databricks-ltap-storage-unification-is-not-enough",
+      "source": "RegattaDB",
+      "domain": "regatta.dev",
+      "displayed_link": "https://regatta.dev › blog › databricks-ltap-storage-unific...",
+      "snippet": "The HTAP premise is a single system that could handle transactions, analytics, and semantic workloads without moving data between them. The problem is complex.",
+      "snippet_highlighted_words": [
+        "HTAP"
+      ],
+      "date": "6 days ago",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAMAAABEpIrGAAAAb1BMVEVHcEz9Zwb9ZwX+ZgP/ZgD/ZwD9agn+aQX8Zwj5Zg3yWwH9aAT8Zwn/ZwD2ZA79Zgb8Zgb3YQP9Zwj8Zgb7ZgnYQADXQQDXQQD3ZQ7XQADVQADWQADZPwDZOgH9ZwbZQADYQAD9ZwXZQADWQADWQQBPZD69AAAAJHRSTlMAcVF7/+QjP4oELhNc9//QnAhp2saL7f/k1P//PBisTa2xa/2ZBverAAABGElEQVR4AZXRVXbDQAwF0OexzExNYrbb/a+xMiuc3N95Z0T4nqbwmk6GiVcUEWl4wSJm4ymHA0x7XYK5j548MJ9mAe7ZoT1PwR63oYVhBMS0SnArDcMwQ06r+MEPzAxoA6FYemAJ7VIcfk4uEPP72aJdhsOlrGrkHIhtOngyUFYImZXRQRMltoBDQo7dqSwvFr/niiRsmqosi2kIvyXJxKory9LNOAASxKDF2kIuhpTLdHiI3ueAGkiiCIuEW6jzmwry5uNaIfbpxrGmIuWAmdENb6/QnPkOHt1ytwoXc2oxplvWtueuFS0KCqwuy1/wu67TLGptXbfjfAtwi3+jzR04REasEuzcdg40fQcMfgKle4DkwHTx1j+hZxTWxFdZngAAAABJRU5ErkJggg=="
+    },
+    {
+      "position": 7,
+      "title": "Relational vs. Non-relational Databases",
+      "link": "https://blog.everpuredata.com/purely-technical/relational-vs-non-relational-databases/?print=pdf",
+      "source": "Everpure Blog",
+      "domain": "blog.everpuredata.com",
+      "displayed_link": "https://blog.everpuredata.com › purely-technical",
+      "snippet": "Many relational engines now support hybrid transactional/analytical processing (HTAP) and connect seamlessly to data lakes, blending structured (SQL)",
+      "snippet_highlighted_words": [
+        "hybrid transactional/analytical processing (HTAP"
+      ],
+      "date": "1 day ago",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAYAAAByDd+UAAAA8ElEQVR4AWJwL/ChKyao4H+Bshug1jIoghgEgqCBSMAFHiIBEwiJhxiJjJiIBd53Ke7BPSYsTW0e/WOrU2FnCgIXNlG6+UySgLDKFioRLER4OAgPKRSyOCXQxBHh5Si8tLDJcme43FwPlM5c7gjBEoAlE8I6tHeGtoG8bp35vQl/h0PvV0qJwPi14V948hDjsjirsFaScYhgfPxq3V2gQuN6dksYJ4TREkYSXAUojjjSnRnIstWtOLgSUBwouAJQHLzaAt9MXW0ouAJUHHTL1ofiTuJ9k9R5mqPi/WoDMfEVusTE85l4OAn1QiichO/zBfhpPl8UFXW3AAAAAElFTkSuQmCC"
+    },
+    {
+      "position": 8,
+      "title": "Databricks unifies OLTP and OLAP, depending on what ...",
+      "link": "https://www.theregister.com/databases/2026/07/03/databricks-unifies-oltp-and-olap-depending-on-what-counts-as-a-copy/5265733",
+      "source": "The Register",
+      "domain": "www.theregister.com",
+      "displayed_link": "https://www.theregister.com › databases › 2026/07/03",
+      "snippet": "Not surprisingly, SingleStore was quick to post its reaction to Databricks' claim that hybrid transactional/analytical processing (HTAP) had effectively failed.",
+      "snippet_highlighted_words": [
+        "HTAP"
+      ],
+      "date": "4 days ago",
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAAM1BMVEVHcEz/AAD/AAD/AAD/IyP/kpL/y8v/6Oj/2tr/oaH/////Z2f/9/f/ubn/UFD/fX3/rq4ucdE0AAAAA3RSTlMAb+pYzLjQAAAArklEQVR4AX3TUQ6EIAxFUfRRkALC/lc7GmgzonA/PaHWBI3Zdny2b5dh2mb2Oe4Gix5oyXl/BPuFgXvxjY61FxJrTCPyVeqYBzyZuXCvDhiZYxUsLyS4yUI2ESBjnaIMdbHIPmc/YMT+8o1iO2n5UcBVDGh46Lt0as64se+R6v0sNSyc0THrl+mMCkHS/UBiimAPKYkpBlaMYopwpBrEFBEspIIBJ62v5vJSr36HHxOXD7LLT1hoAAAAAElFTkSuQmCC"
+    },
+    {
+      "position": 9,
+      "title": "What Is LTAP? Databricks Rethinks the Database From ...",
+      "link": "https://medium.com/@sudarshan-koirala/what-is-ltap-databricks-rethinks-the-database-from-storage-up-4f4da7dd2244",
+      "source": "Medium",
+      "domain": "medium.com",
+      "displayed_link": "https://medium.com › what-is-ltap-databricks-rethinks-t...",
+      "snippet": "HTAP (hybrid transactional/analytical processing) tried to do it by building a single engine for both jobs. It never really caught on, mostly because a brand- ...",
+      "snippet_highlighted_words": [
+        "HTAP"
+      ],
+      "favicon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABwAAAAcCAMAAABF0y+mAAAARVBMVEVHcEwAAAAAAAAAAAAAAAAAAAB2dnanp6fW1tb///+JiYmzs7Pm5uaUlJS5ubm/v79XV1fMzMwuLi5GRkZgYGAWFhbz8/NaZDsbAAAABnRSTlMATcb6/504Ks4+AAAA00lEQVR4AX3TCw6DIBAEUNQpP/Gv3P+oHbJKpA1MErPwXAgRlVJdP+AvQ98p5oNKPuxDNZ3q69iroY6DQiOC2jAA8kC/ENY55yFhafHGkTNByonlWOC8cGpFShh/cVmJm+x4o7bbg/tG3VMj5oR86tx5pFYDHFZQuwBkRKCyOAWDM2/0RI8AJLx4HDNmBIjBT4JHehEZ5awRGU2BO9EgLxsLBE9z3YjIYxd4cvygT3vcaDWYeEIWsHxS8yfbU6vUjAa0DQqNNK9J84I1r2b7Urd+hy8WUBIcmpFBTAAAAABJRU5ErkJggg=="
+    }
+  ],
+  "pagination": {
+    "current": 1,
+    "next": "https://www.google.com/search?q=HTAP+database+after%3A2026-06-30&oq=HTAP+database+after%3A2026-06-30&gl=us&hl=en&pws=0&start=10&num=10"
+  }
+}
