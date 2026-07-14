@@ -1,11 +1,14 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { NConfigProvider, NMessageProvider, NDialogProvider, NNotificationProvider, darkTheme } from 'naive-ui'
-import AppLayout from './components/AppLayout.vue'
+import { useAuthStore } from './stores/auth'
 import { useTheme } from './composables/useTheme'
 
 const { theme } = useTheme()
 const naiveTheme = computed(() => (theme.value === 'dark' ? darkTheme : null))
+const auth = useAuthStore()
+
+onMounted(() => auth.init())
 </script>
 
 <template>
@@ -13,9 +16,7 @@ const naiveTheme = computed(() => (theme.value === 'dark' ? darkTheme : null))
     <NMessageProvider>
       <NDialogProvider>
         <NNotificationProvider>
-          <AppLayout>
-            <p>Контент появится здесь.</p>
-          </AppLayout>
+          <RouterView />
         </NNotificationProvider>
       </NDialogProvider>
     </NMessageProvider>
