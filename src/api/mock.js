@@ -112,9 +112,11 @@ function findNews(id) {
 }
 
 function handleRequest(config) {
+  const base = (config.baseURL || '').replace(/^\//, '').replace(/\/$/, '')
   const url = (config.url || '').replace(/^\//, '')
+  const full = base ? `${base}/${url}` : url
   const method = (config.method || 'get').toLowerCase()
-  const match = url.match(/^api\/(.*)$/)
+  const match = full.match(/^api\/(.*)$/)
   if (!match) return null
   const path = match[1]
 
