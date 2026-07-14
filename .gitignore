@@ -2,3 +2,4 @@ node_modules
 dist
 dev_out.txt
 dev_err.txt
+.superpowers/
