@@ -13,7 +13,7 @@ const router = useRouter()
     :bordered="false"
     color="#18a05808"
     style="cursor: pointer;"
-    @click="router.push(`/topics/${topic.id}`)"
+    @click.stop="router.push(`/topics/${topic.id}`)"
   >
     {{ topic.name }}
   </NTag>
