@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { installMock } from './mock.js'
 
 const ACCESS_KEY = 'news_access_token'
 
@@ -72,5 +73,5 @@ http.interceptors.response.use(
 )
 
 if (import.meta.env.VITE_USE_MOCK === 'true') {
-  import('./mock.js').then(({ installMock }) => installMock(http))
+  installMock(http)
 }
