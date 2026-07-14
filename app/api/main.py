@@ -116,6 +116,9 @@ async def semantic_search(
 
     return {"query": query, "total": len(results), "results": results}
 
+@app.get("/health1")
+def health1() -> dict[str, str]:
+    return {"status": "ok"}
 
 @app.get("/health")
 async def health():

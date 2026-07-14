@@ -12,6 +12,9 @@ class StoryRepository(BaseRepository):
         self.db.refresh(db_story)
         return db_story
 
+    def get_by_id(self, story_id: int) -> Optional[Story]:
+        return self.db.get(Story, story_id)
+
     def get_by_cluster_id(self, cluster_id: str) -> Optional[Story]:
         stmt = select(Story).where(Story.cluster_id == cluster_id)
         return self.db.execute(stmt).scalar_one_or_none()

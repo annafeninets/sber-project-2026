@@ -8,6 +8,7 @@
 """
 from typing import Optional, Dict, Any, List
 import uuid
+import asyncio
 from app.discovery.clients.service import DiscoveryService
 from app.ingestion.pipeline import process_articles
 from app.processing.embeddings import embedding_model
@@ -17,15 +18,31 @@ from app.storage.postgres import get_db
 from app.storage.repositories.topic_repository import TopicRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.core.schemas import StoryBase
+from pydantic import HttpUrl, ValidationError
 from app.config.logging import logger
-
+from app.opencode_runner import (
+    OpenCodeError,
+    OpenCodeTimeoutError,
+    run_opencode_news_summary,
+)
+from app.schemas import Article, SummarizeNewsRequest
 
 async def run_discovery_cycle(
     query: Optional[str] = None,
     topic_id: Optional[int] = None,
     limit: int = 80,
+    summarize: bool = True,
+    max_stories_to_summarize: int = 5,
 ) -> Dict[str, Any]:
-    """Один полный проход пайплайна. topic_id, если передан, привязывает найденные статьи к топику."""
+    """
+    Один полный проход пайплайна. topic_id, если передан, привязывает найденные статьи к топику.
+
+    max_stories_to_summarize ограничивает число историй, которые реально уходят
+    в OpenCode за один прогон (каждый вызов — отдельный subprocess до 180 сек).
+    Без этого лимита прогон с десятками историй растягивается на часы.
+    Саммаризируются самые крупные кластеры (больше статей = вероятнее реальное
+    событие, а не случайный синглтон).
+    """
     discovery = DiscoveryService()
     raw_articles = await discovery.discover(query=query, limit=limit)
     logger.info(
@@ -52,6 +69,9 @@ async def run_discovery_cycle(
 
     stories = story_builder.build_stories(processed) if processed else []
     saved_story_ids = _persist_stories(stories, topic_label=query)
+
+    if summarize and saved_story_ids:
+        await asyncio.to_thread(_summarize_stories, saved_story_ids, max_stories_to_summarize)
 
     if topic_id and processed:
         with get_db() as db:
@@ -110,6 +130,92 @@ def _persist_stories(stories: List[Dict[str, Any]], topic_label: Optional[str] =
     logger.info(f"Persisted {len(saved_ids)} stories to Postgres")
     return saved_ids
 
+
+def _to_http_url(value: str | None) -> HttpUrl | None:
+    """Преобразует строку в HttpUrl или возвращает None."""
+    if not value:
+        return None
+    try:
+        return HttpUrl(value)
+    except ValidationError:
+        return None
+
+
+def _summarize_stories(story_ids: List[int], max_stories: int = 5, max_articles_per_story: int = 15) -> None:
+    """
+    Генерирует суммаризацию для историй через OpenCode.
+
+    Синхронная функция — вызывается через asyncio.to_thread, чтобы не блокировать
+    event loop на время последовательных subprocess-вызовов OpenCode.
+
+    Саммаризируются не все story_ids, а только первые max_stories по размеру
+    кластера (сортировка по количеству статей, по убыванию) — иначе прогон с
+    десятками историй растягивается на часы (каждый вызов OpenCode — до 180 сек).
+    """
+    if not story_ids:
+        return
+
+    with get_db() as db:
+        story_repo = StoryRepository(db)
+
+        stories = [s for s in (story_repo.get_by_id(sid) for sid in story_ids) if s is not None]
+        stories.sort(key=lambda s: len(s.articles), reverse=True)
+        stories = stories[:max_stories]
+
+        for story in stories:
+            articles = story.articles[:max_articles_per_story]
+            if not articles:
+                continue
+
+            article_objects = []
+            for a in articles:
+                url = _to_http_url(a.url)
+                if not url:
+                    continue
+
+                article_objects.append(Article(
+                    title=a.title or "Untitled",
+                    url=url,
+                    source=a.source or "unknown",
+                    published_at=a.published_date.isoformat() if a.published_date else None,
+                    language=a.language or "en",
+                    description=getattr(a, "description", None),
+                    text=getattr(a, "content", None),
+                ))
+
+            if not article_objects:
+                logger.warning(f"Story {story.id} has no articles with valid URLs, skipping")
+                continue
+
+            logger.info(f"Summarizing story {story.id} with {len(article_objects)} articles")
+
+            try:
+                request = SummarizeNewsRequest(
+                    articles=article_objects,
+                    target_language="ru",
+                    top_k=5
+                )
+
+                summary = run_opencode_news_summary(request)
+
+                story.summary = summary
+                db.commit()
+                logger.info(f"Story {story.id} summarized successfully")
+
+            except OpenCodeTimeoutError as e:
+                logger.error(f"Timeout summarizing story {story.id}: {e}")
+                story.summary = f"[Таймаут суммаризации: {str(e)}]"
+                db.commit()
+
+            except OpenCodeError as e:
+                logger.error(f"OpenCode error summarizing story {story.id}: {e}")
+                story.summary = f"[Ошибка суммаризации: {str(e)}]"
+                db.commit()
+
+            except Exception as e:
+                logger.error(f"Unexpected error summarizing story {story.id}: {e}")
+
+    logger.info("Summarization complete")
 
 async def run_search(query: str, limit: int = 50) -> Dict[str, Any]:
     """
