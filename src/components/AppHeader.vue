@@ -1,6 +1,21 @@
 <script setup>
-import { NLayoutHeader, NSpace } from 'naive-ui'
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { NLayoutHeader, NSpace, NButton, NText, useMessage } from 'naive-ui'
 import ThemeToggle from './ThemeToggle.vue'
+import { useAuthStore } from '../stores/auth'
+
+const router = useRouter()
+const message = useMessage()
+const auth = useAuthStore()
+
+const displayName = computed(() => auth.user?.displayName || auth.user?.email || 'Профиль')
+
+async function handleLogout() {
+  await auth.logout()
+  message.success('Вы вышли')
+  router.replace('/login')
+}
 </script>
 
 <template>
@@ -10,6 +25,8 @@ import ThemeToggle from './ThemeToggle.vue'
         Новости
       </RouterLink>
       <NSpace align="center">
+        <NText depth="3" style="font-size: 13px;">{{ displayName }}</NText>
+        <NButton size="small" quaternary @click="handleLogout">Выйти</NButton>
         <ThemeToggle />
       </NSpace>
     </NSpace>
