@@ -70,3 +70,7 @@ http.interceptors.response.use(
     }
   }
 )
+
+if (import.meta.env.VITE_USE_MOCK === 'true') {
+  import('./mock.js').then(({ installMock }) => installMock(http))
+}
