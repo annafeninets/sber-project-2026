@@ -108,115 +108,134 @@ const delay = (ms) => new Promise((r) => setTimeout(r, ms))
 const rand = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min
 
 function findNews(id) {
-  const n = NEWS_POOL.find((x) => x.id === id)
-  return n
+  return NEWS_POOL.find((x) => x.id === id)
+}
+
+function handleRequest(config) {
+  const url = (config.url || '').replace(/^\//, '')
+  const method = (config.method || 'get').toLowerCase()
+  const match = url.match(/^api\/(.*)$/)
+  if (!match) return null
+  const path = match[1]
+
+  const ok = (data, status = 200) => ({
+    data,
+    status,
+    statusText: status === 204 ? 'No Content' : 'OK',
+    headers: {},
+    config,
+    request: {},
+  })
+  const err = (data, status) => ({
+    response: { data, status, statusText: 'Error', headers: {}, config, request: {} },
+    config,
+    request: {},
+    message: 'Request failed',
+    isAxiosError: true,
+  })
+
+  // AUTH
+  if (path === 'auth/login' && method === 'post') {
+    return ok({ accessToken: 'mock-token-' + Date.now() })
+  }
+  if (path === 'auth/register' && method === 'post') {
+    const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data || {}
+    return ok({ id: 'mock-user-' + rand(100, 999), email: body.email }, 201)
+  }
+  if (path === 'auth/refresh' && method === 'post') {
+    return ok({ accessToken: 'mock-token-' + Date.now() })
+  }
+  if (path === 'auth/logout' && method === 'post') {
+    return ok(null, 204)
+  }
+  if (path === 'auth/me' && method === 'get') {
+    return ok({ id: 'mock-user', email: 'demo@news.local', displayName: 'Demo User' })
+  }
+
+  // TOPICS
+  if (path === 'topics' && method === 'get') {
+    return ok([...FIXED_TOPICS, ...userTopics])
+  }
+  if (path === 'topics' && method === 'post') {
+    const body = typeof config.data === 'string' ? JSON.parse(config.data) : config.data || {}
+    const t = {
+      id: 'u-' + rand(100, 999),
+      name: body.name,
+      slug: body.name.toLowerCase().replace(/\s+/g, '-'),
+      kind: 'user',
+      subscribed: true,
+      ownerId: 'me',
+    }
+    userTopics.push(t)
+    return ok(t, 201)
+  }
+  let m = path.match(/^topics\/(.+)$/)
+  if (m) {
+    const id = m[1]
+    if (id.endsWith('/subscribe')) {
+      const tid = id.replace('/subscribe', '')
+      const topic = [...FIXED_TOPICS, ...userTopics].find((t) => t.id === tid)
+      if (topic) topic.subscribed = method !== 'delete'
+      return ok({ subscribed: method !== 'delete' })
+    }
+    if (method === 'delete') {
+      userTopics = userTopics.filter((t) => t.id !== id)
+      return ok(null, 204)
+    }
+  }
+
+  // NEWS
+  if (path === 'news' && method === 'get') {
+    const params = config.params || {}
+    const topic = params.topic
+    const page = parseInt(params.page || '1', 10)
+    const pageSize = parseInt(params.pageSize || '20', 10)
+    const items = NEWS_POOL.filter((n) => n.topicId === topic)
+    const start = (page - 1) * pageSize
+    const slice = items.slice(start, start + pageSize)
+    const hasMore = start + pageSize < items.length
+    return ok({
+      items: slice.map((n) => ({
+        id: n.id, topicId: n.topicId, topic: n.topic,
+        title: n.title, summary: n.summary, coverUrl: n.coverUrl,
+        publishedAt: n.publishedAt, source: n.source, read: n.read,
+      })),
+      page, pageSize, total: items.length, hasMore,
+    })
+  }
+  m = path.match(/^news\/(.+)$/)
+  if (m) {
+    const id = m[1]
+    if (id.endsWith('/read')) {
+      const nid = id.replace('/read', '')
+      const n = findNews(nid)
+      if (n) n.read = method !== 'delete'
+      return ok({ read: method !== 'delete' })
+    }
+    if (method === 'get') {
+      const n = findNews(id)
+      if (n) return ok(n)
+      return err({ error: { code: 'not_found', message: 'Новость не найдена' } }, 404)
+    }
+  }
+
+  return err({ error: { code: 'mock_no_route', message: 'Mock: no route for ' + path } }, 404)
 }
 
 export function installMock(http) {
-  http.interceptors.request.use(async (config) => {
+  http.defaults.adapter = async (config) => {
     await delay(rand(150, 400))
-    const url = (config.url || '').replace(/^\//, '')
-    const method = (config.method || 'get').toLowerCase()
-    const match = url.match(/^api\/(.*)$/)
-    if (!match) return config
-    const path = match[1]
-
-    const fakeRes = (data, status = 200) => ({
-      data,
-      status,
-      statusText: 'OK',
-      headers: {},
-      config,
-      request: {},
-    })
-
-    // AUTH
-    if (path === 'auth/login' && method === 'post') {
-      return fakeRes({ accessToken: 'mock-token-' + Date.now() })
+    const result = handleRequest(config)
+    if (!result) {
+      throw err({ error: { code: 'mock_error', message: 'Mock: unhandled request' } }, 500)
     }
-    if (path === 'auth/register' && method === 'post') {
-      const body = JSON.parse(config.data || '{}')
-      return fakeRes({ id: 'mock-user-' + rand(100, 999), email: body.email }, 201)
+    if (result.response) {
+      const e = new Error('Mock request failed: ' + result.response.status)
+      e.response = result.response
+      e.config = config
+      e.isAxiosError = true
+      throw e
     }
-    if (path === 'auth/refresh' && method === 'post') {
-      return fakeRes({ accessToken: 'mock-token-' + Date.now() })
-    }
-    if (path === 'auth/logout' && method === 'post') {
-      return fakeRes(null, 204)
-    }
-    if (path === 'auth/me' && method === 'get') {
-      return fakeRes({ id: 'mock-user', email: 'demo@news.local', displayName: 'Demo User' })
-    }
-
-    // TOPICS
-    if (path === 'topics' && method === 'get') {
-      return fakeRes([...FIXED_TOPICS, ...userTopics])
-    }
-    if (path === 'topics' && method === 'post') {
-      const body = JSON.parse(config.data || '{}')
-      const t = {
-        id: 'u-' + rand(100, 999),
-        name: body.name,
-        slug: body.name.toLowerCase().replace(/\s+/g, '-'),
-        kind: 'user',
-        subscribed: true,
-        ownerId: 'me',
-      }
-      userTopics.push(t)
-      return fakeRes(t, 201)
-    }
-    let m = path.match(/^topics\/(.+)$/)
-
-    // topics/:id/subscribe or topics/:id
-    if (m) {
-      const id = m[1]
-      if (id.endsWith('/subscribe')) {
-        const tid = id.replace('/subscribe', '')
-        const topic = [...FIXED_TOPICS, ...userTopics].find((t) => t.id === tid)
-        if (topic) topic.subscribed = method !== 'delete'
-        return fakeRes({ subscribed: method !== 'delete' })
-      }
-      if (method === 'delete') {
-        userTopics = userTopics.filter((t) => t.id !== id)
-        return fakeRes(null, 204)
-      }
-    }
-
-    // NEWS
-    if (path === 'news' && method === 'get') {
-      const params = config.params || {}
-      const topic = params.topic
-      const page = parseInt(params.page || '1', 10)
-      const pageSize = parseInt(params.pageSize || '20', 10)
-      let items = NEWS_POOL.filter((n) => n.topicId === topic)
-      const start = (page - 1) * pageSize
-      const slice = items.slice(start, start + pageSize)
-      const hasMore = start + pageSize < items.length
-      return fakeRes({
-        items: slice.map((n) => ({
-          id: n.id, topicId: n.topicId, topic: n.topic,
-          title: n.title, summary: n.summary, coverUrl: n.coverUrl,
-          publishedAt: n.publishedAt, source: n.source, read: n.read,
-        })),
-        page, pageSize, total: items.length, hasMore,
-      })
-    }
-    m = path.match(/^news\/(.+)$/)
-    if (m) {
-      const id = m[1]
-      if (id.endsWith('/read')) {
-        const nid = id.replace('/read', '')
-        const n = findNews(nid)
-        if (n) n.read = method !== 'delete'
-        return fakeRes({ read: method !== 'delete' })
-      }
-      if (method === 'get') {
-        const n = findNews(id)
-        if (n) return fakeRes(n)
-        return fakeRes({ error: { code: 'not_found', message: 'Новость не найдена' } }, 404)
-      }
-    }
-
-    return config
-  }, (err) => Promise.reject(err))
+    return result
+  }
 }
