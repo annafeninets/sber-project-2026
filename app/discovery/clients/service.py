@@ -11,6 +11,8 @@ from app.discovery.clients.tavily import tavily
 from app.discovery.clients.thenewsapi import thenewsapi
 from app.storage.redis import redis_client
 
+SOURCE_TIMEOUT_SECONDS = 30
+
 
 class DiscoveryService:
     def __init__(self):
@@ -46,7 +48,13 @@ class DiscoveryService:
         async def fetch_source(source):
             try:
                 source_name = getattr(source, "source_type", type(source).__name__)
-                return source_name, await source.fetch(query=query, limit=35)
+                async with asyncio.timeout(SOURCE_TIMEOUT_SECONDS):
+                    articles = await source.fetch(query=query, limit=35)
+                return source_name, articles
+            except TimeoutError:
+                source_name = getattr(source, "source_type", type(source).__name__)
+                logger.warning(f"Source {source_name} timed out after {SOURCE_TIMEOUT_SECONDS} seconds")
+                return source_name, []
             except Exception as e:
                 source_name = type(source).__name__
                 logger.warning(f"Source {source_name} failed: {e}")
