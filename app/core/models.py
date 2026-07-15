@@ -1,7 +1,7 @@
-from sqlalchemy import String, Text, DateTime, ForeignKey, JSON, Boolean
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 from datetime import datetime
-from typing import Optional, List
+
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -14,19 +14,19 @@ class Article(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     url: Mapped[str] = mapped_column(String(500), unique=True, index=True)
     title: Mapped[str] = mapped_column(String(500))
-    content: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    language: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
-    authors: Mapped[Optional[list]] = mapped_column(JSON, nullable=True)
-    published_date: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
-    source: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    hash: Mapped[Optional[str]] = mapped_column(String(64), unique=True, index=True)
-    embedding_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    content: Mapped[str | None] = mapped_column(Text, nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    language: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    authors: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    published_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    source: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
+    embedding_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    topics: Mapped[List["Topic"]] = relationship("Topic", secondary="topic_articles", back_populates="articles")
+    topics: Mapped[list["Topic"]] = relationship("Topic", secondary="topic_articles", back_populates="articles")
 
 
 class Story(Base):
@@ -34,10 +34,10 @@ class Story(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     title: Mapped[str] = mapped_column(String(500))
-    summary: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    topic: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    topic: Mapped[str | None] = mapped_column(String(100), nullable=True)
     cluster_id: Mapped[str] = mapped_column(String(50), unique=True, index=True)
-    articles: Mapped[List["Article"]] = relationship("Article", secondary="story_articles")
+    articles: Mapped[list["Article"]] = relationship("Article", secondary="story_articles")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -52,15 +52,15 @@ class Topic(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     query: Mapped[str] = mapped_column(String(500), unique=True, index=True)
-    label: Mapped[Optional[str]] = mapped_column(String(200), nullable=True)
-    language: Mapped[Optional[str]] = mapped_column(String(10), nullable=True)
+    label: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     is_system: Mapped[bool] = mapped_column(Boolean, default=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
-    last_run_at: Mapped[Optional[datetime]] = mapped_column(DateTime, nullable=True)
+    last_run_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
-    articles: Mapped[List["Article"]] = relationship("Article", secondary="topic_articles", back_populates="topics")
-    users: Mapped[List["User"]] = relationship("User", secondary="user_topics", back_populates="topics")
+    articles: Mapped[list["Article"]] = relationship("Article", secondary="topic_articles", back_populates="topics")
+    users: Mapped[list["User"]] = relationship("User", secondary="user_topics", back_populates="topics")
 
 
 class TopicArticle(Base):
@@ -77,7 +77,7 @@ class User(Base):
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-    topics: Mapped[List["Topic"]] = relationship("Topic", secondary="user_topics", back_populates="users")
+    topics: Mapped[list["Topic"]] = relationship("Topic", secondary="user_topics", back_populates="users")
 
 
 class UserTopic(Base):

@@ -1,14 +1,15 @@
-import sys
-import os
 import asyncio
+import os
+import sys
+
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from app.config.logging import logger
-from app.storage.postgres import init_db
-from app.storage.redis import redis_client
-from app.storage.qdrant import qdrant_client
 from app.config.settings import settings
 from app.pipeline import run_discovery_cycle
+from app.storage.postgres import init_db
+from app.storage.qdrant import qdrant_client
+from app.storage.redis import redis_client
 
 
 async def async_main():

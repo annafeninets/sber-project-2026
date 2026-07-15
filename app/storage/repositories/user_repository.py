@@ -1,15 +1,18 @@
-from sqlalchemy import select
-from typing import Optional, Sequence
+from collections.abc import Sequence
 from datetime import datetime
-from app.core.models import User, Topic, UserTopic
+
+from sqlalchemy import select
+
+from app.core.models import Topic, User, UserTopic
+
 from .base import BaseRepository
 
 
 class UserRepository(BaseRepository):
-    def get_by_id(self, user_id: int) -> Optional[User]:
+    def get_by_id(self, user_id: int) -> User | None:
         return self.db.get(User, user_id)
 
-    def get_by_email(self, email: str) -> Optional[User]:
+    def get_by_email(self, email: str) -> User | None:
         stmt = select(User).where(User.email == email)
         return self.db.execute(stmt).scalar_one_or_none()
 

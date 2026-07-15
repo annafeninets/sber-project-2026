@@ -1,24 +1,27 @@
-import feedparser
-from typing import List, Dict, Any, cast, Optional
+import asyncio
 from datetime import datetime
 from time import mktime, struct_time
-from app.discovery.base import DiscoverySource
-from app.core.enums import SourceType
+from typing import Any, cast
+
+import feedparser
+
 from app.config.logging import logger
+from app.core.enums import SourceType
+from app.discovery.base import DiscoverySource
 from app.storage.redis import redis_client
 
 
 class RSSClient(DiscoverySource):
-    def __init__(self, feed_urls: List[str]):
+    def __init__(self, feed_urls: list[str]):
         self.feed_urls = feed_urls
 
     @property
     def source_type(self) -> SourceType:
         return SourceType.RSS
 
-    async def fetch(self, query: Optional[str] = None, limit: int = 100) -> List[Dict[str, Any]]:
+    async def fetch(self, query: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
         # query игнорируется: список RSS-фидов фиксирован
-        all_entries: List[Dict[str, Any]] = []
+        all_entries: list[dict[str, Any]] = []
 
         for url in self.feed_urls:
             cache_key = f"feed:{url}"
@@ -30,16 +33,16 @@ class RSSClient(DiscoverySource):
                 continue
 
             try:
-                feed = feedparser.parse(url)
-                entries: List[Dict[str, Any]] = []
+                feed = await asyncio.to_thread(feedparser.parse, url)
+                entries: list[dict[str, Any]] = []
 
                 for entry in feed.entries[:limit]:
                     published: datetime | None = None
 
                     time_struct = None
-                    if hasattr(entry, 'published_parsed') and entry.published_parsed:
+                    if hasattr(entry, "published_parsed") and entry.published_parsed:
                         time_struct = entry.published_parsed
-                    elif hasattr(entry, 'updated_parsed') and entry.updated_parsed:
+                    elif hasattr(entry, "updated_parsed") and entry.updated_parsed:
                         time_struct = entry.updated_parsed
 
                     if time_struct:
@@ -57,8 +60,7 @@ class RSSClient(DiscoverySource):
                                     time_list.append(0)
 
                                 time_tuple = cast(
-                                    "tuple[int, int, int, int, int, int, int, int, int]",
-                                    tuple(time_list)
+                                    "tuple[int, int, int, int, int, int, int, int, int]", tuple(time_list)
                                 )
                                 published = datetime.fromtimestamp(mktime(time_tuple))
                         except Exception:
@@ -71,9 +73,9 @@ class RSSClient(DiscoverySource):
                                     if isinstance(val, (int, float)):
                                         clean.append(int(val))
                                     else:
-                                        clean.append(1)  
-                                
-                                if len(clean) >= 3:  
+                                        clean.append(1)
+
+                                if len(clean) >= 3:
                                     y, m, d = clean[0], clean[1], clean[2]
                                     h = clean[3] if len(clean) > 3 else 0
                                     min_ = clean[4] if len(clean) > 4 else 0
@@ -82,7 +84,7 @@ class RSSClient(DiscoverySource):
                             except Exception:
                                 pass
 
-                    if not published and hasattr(entry, 'published') and isinstance(entry.published, str):
+                    if not published and hasattr(entry, "published") and isinstance(entry.published, str):
                         date_str = str(entry.published).strip()
                         formats = [
                             "%a, %d %b %Y %H:%M:%S %Z",
@@ -97,7 +99,7 @@ class RSSClient(DiscoverySource):
                             except Exception:
                                 continue
 
-                    article: Dict[str, Any] = {
+                    article: dict[str, Any] = {
                         "url": getattr(entry, "link", None),
                         "title": getattr(entry, "title", ""),
                         "source": getattr(getattr(feed, "feed", None), "title", url),

@@ -9,11 +9,13 @@
 Можно запускать повторно — get_or_create не создаёт дублей по query,
 а discovery просто добавит свежие статьи поверх уже накопленных.
 """
+
 import asyncio
-from app.storage.postgres import init_db, get_db
-from app.storage.repositories.topic_repository import TopicRepository
-from app.pipeline import run_discovery_cycle
+
 from app.config.logging import logger
+from app.pipeline import run_discovery_cycle
+from app.storage.postgres import get_db, init_db
+from app.storage.repositories.topic_repository import TopicRepository
 
 # (query для discovery, человекочитаемый label, язык)
 SYSTEM_TOPICS = [
@@ -55,8 +57,7 @@ async def main():
         try:
             result = await run_discovery_cycle(query=query, topic_id=topic_id, limit=40)
             logger.info(
-                f"[{label}] discovered={result['discovered']} "
-                f"new={result['new_articles']} stories={result['stories']}"
+                f"[{label}] discovered={result['discovered']} new={result['new_articles']} stories={result['stories']}"
             )
         except Exception as e:
             logger.error(f"[{label}] discovery failed: {e}")

@@ -1,3 +1,7 @@
-import app.config.settings
-print("DATABASE_URL from settings:", app.config.settings.settings.DATABASE_URL)
-print("POSTGRES_DB:", app.config.settings.settings.POSTGRES_DB)
+from app.config.settings import Settings
+
+
+def test_database_url_escapes_special_characters() -> None:
+    settings = Settings(POSTGRES_PASSWORD="p@ss:/word")
+
+    assert "p%40ss%3A%2Fword" in settings.DATABASE_URL

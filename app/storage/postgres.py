@@ -1,12 +1,13 @@
-from sqlalchemy import create_engine
-from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.exc import SQLAlchemyError
 from contextlib import contextmanager
-from app.config.settings import settings
-from app.config.logging import logger
-from alembic.config import Config
+
 from alembic import command
-       
+from alembic.config import Config
+from sqlalchemy import create_engine
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
+
+from app.config.logging import logger
+from app.config.settings import settings
 
 engine = create_engine(
     settings.DATABASE_URL,
@@ -18,6 +19,7 @@ engine = create_engine(
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
+
 @contextmanager
 def get_db():
     db = SessionLocal()
@@ -26,15 +28,17 @@ def get_db():
     finally:
         db.close()
 
-def init_db()-> None:
+
+def init_db() -> None:
     """Применение миграций Alembic"""
     try:
-        
         alembic_cfg = Config("alembic.ini")
         command.upgrade(alembic_cfg, "head")
-        print("Database migrations applied successfully via Alembic")
+        logger.info("Database migrations applied successfully via Alembic")
     except Exception as e:
-        print(f"Migration error: {e}")
+        logger.exception(f"Migration error: {e}")
+        raise
+
 
 class BaseRepository:
     def __init__(self, db: Session):

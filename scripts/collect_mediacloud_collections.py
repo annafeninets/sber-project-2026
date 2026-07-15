@@ -12,26 +12,71 @@
 """
 
 import json
-import mediacloud.api
-from app.config.settings import settings
-import sys
 import os
+import sys
+
+import mediacloud.api
+
+from app.config.settings import settings
+
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 COUNTRIES = [
-    "United States", "United Kingdom", "India", "Russia", "Germany", "France",
-    "Spain", "Italy", "Brazil", "Mexico", "Argentina", "China", "Japan",
-    "South Korea", "Ukraine", "Poland", "Turkey", "Egypt", "Saudi Arabia",
-    "Israel", "Iran", "Nigeria", "South Africa", "Kenya", "Indonesia",
-    "Pakistan", "Bangladesh", "Vietnam", "Thailand", "Philippines",
-    "Australia", "Canada", "Netherlands", "Sweden", "Norway", "Finland",
-    "Greece", "Portugal", "Romania", "Czech", "Hungary", "Kazakhstan",
-    "Georgia", "Armenia", "Belarus",
+    "United States",
+    "United Kingdom",
+    "India",
+    "Russia",
+    "Germany",
+    "France",
+    "Spain",
+    "Italy",
+    "Brazil",
+    "Mexico",
+    "Argentina",
+    "China",
+    "Japan",
+    "South Korea",
+    "Ukraine",
+    "Poland",
+    "Turkey",
+    "Egypt",
+    "Saudi Arabia",
+    "Israel",
+    "Iran",
+    "Nigeria",
+    "South Africa",
+    "Kenya",
+    "Indonesia",
+    "Pakistan",
+    "Bangladesh",
+    "Vietnam",
+    "Thailand",
+    "Philippines",
+    "Australia",
+    "Canada",
+    "Netherlands",
+    "Sweden",
+    "Norway",
+    "Finland",
+    "Greece",
+    "Portugal",
+    "Romania",
+    "Czech",
+    "Hungary",
+    "Kazakhstan",
+    "Georgia",
+    "Armenia",
+    "Belarus",
 ]
 
 TOPICS = [
-    "Climate", "Technology", "Elections", "Health", "Digital Media",
-    "Fact Checking", "State & Local",
+    "Climate",
+    "Technology",
+    "Elections",
+    "Health",
+    "Digital Media",
+    "Fact Checking",
+    "State & Local",
 ]
 
 

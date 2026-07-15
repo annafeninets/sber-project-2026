@@ -1,92 +1,117 @@
-# ai-news-aggregator-backend
+# AI News Aggregator Backend
 
+FastAPI-сервис собирает новости из RSS и подключаемых поисковых API, извлекает текст, сохраняет статьи в PostgreSQL, строит embeddings в Qdrant, группирует материалы в события и формирует русские дайджесты через OpenCode.
 
+## Архитектура
 
-## Getting started
-
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
-
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
-
-## Add your files
-
-- [ ] [Create](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#create-a-file) or [upload](https://docs.gitlab.com/ee/user/project/repository/web_editor.html#upload-a-file) files
-- [ ] [Add files using the command line](https://docs.gitlab.com/ee/gitlab-basics/add-file.html#add-a-file-using-the-command-line) or push an existing Git repository with the following command:
-
-```
-cd existing_repo
-git remote add origin http://gitlab.sberlab.nsu.ru/ai-news-aggregator/ai-news-aggregator-backend.git
-git branch -M main
-git push -uf origin main
+```text
+Discovery -> ingestion/dedup -> BAAI/bge-m3 -> Qdrant -> DBSCAN/stories
+                                      |                    |
+                                   Redis              PostgreSQL
+                                                            |
+                                              OpenCode + project skill
 ```
 
-## Integrate with your tools
+Сервисы production-compose:
 
-- [ ] [Set up project integrations](http://gitlab.sberlab.nsu.ru/ai-news-aggregator/ai-news-aggregator-backend/-/settings/integrations)
+- `api` — FastAPI и OpenCode CLI;
+- `migrate` — обязательный одноразовый `alembic upgrade head`;
+- `postgres` — основное реляционное хранилище;
+- `redis` — URL/feed/embedding cache;
+- `qdrant` — векторный индекс.
 
-## Collaborate with your team
+PostgreSQL, Redis и Qdrant не публикуют порты на хост. API запускается непривилегированным пользователем контейнера и по умолчанию доступен на порту `8000`.
 
-- [ ] [Invite team members and collaborators](https://docs.gitlab.com/ee/user/project/members/)
-- [ ] [Create a new merge request](https://docs.gitlab.com/ee/user/project/merge_requests/creating_merge_requests.html)
-- [ ] [Automatically close issues from merge requests](https://docs.gitlab.com/ee/user/project/issues/managing_issues.html#closing-issues-automatically)
-- [ ] [Enable merge request approvals](https://docs.gitlab.com/ee/user/project/merge_requests/approvals/)
-- [ ] [Set auto-merge](https://docs.gitlab.com/ee/user/project/merge_requests/merge_when_pipeline_succeeds.html)
+## Запуск в Docker
 
-## Test and Deploy
+Нужны Docker Engine с Compose plugin и минимум около 8 GiB RAM. Первый embedding-запрос скачает модель `BAAI/bge-m3` в persistent volume.
 
-Use the built-in continuous integration in GitLab.
+```bash
+cp .env.example .env
+# Замените POSTGRES_PASSWORD и API_KEY, настройте CORS_ORIGINS.
+docker compose build
+docker compose up -d
+docker compose ps
+curl http://127.0.0.1:8000/health
+```
 
-- [ ] [Get started with GitLab CI/CD](https://docs.gitlab.com/ee/ci/quick_start/index.html)
-- [ ] [Analyze your code for known vulnerabilities with Static Application Security Testing(SAST)](https://docs.gitlab.com/ee/user/application_security/sast/)
-- [ ] [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/ee/topics/autodevops/requirements.html)
-- [ ] [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/ee/user/clusters/agent/)
-- [ ] [Set up protected environments](https://docs.gitlab.com/ee/ci/environments/protected_environments.html)
+Все пути, line endings и команды контейнера совместимы с Linux x86_64. PyTorch устанавливается из официального CPU-only index — GPU/CUDA для сервиса не нужны.
 
-***
+## Конфигурация
 
-# Editing this README
+Основные переменные находятся в [.env.example](.env.example):
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thank you to [makeareadme.com](https://www.makeareadme.com/) for this template.
+- `POSTGRES_PASSWORD` и `API_KEY` обязательны для Compose;
+- `CORS_ORIGINS` — разрешённые origins через запятую;
+- `OPENCODE_MODEL` — модель в формате `provider/model`;
+- `OPENCODE_TIMEOUT_SECONDS`, `OPENCODE_MAX_ATTEMPTS` — timeout и число попыток;
+- ключи discovery-провайдеров опциональны; без них остаются RSS-источники.
 
-## Suggestions for a good README
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+Если `API_KEY` задан, все пути кроме health/docs требуют заголовок:
 
-## Name
-Choose a self-explaining name for your project.
+```text
+X-API-Key: <API_KEY>
+```
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+В production Swagger/ReDoc отключены.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## Суммаризация и skill
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
+Project skill хранится в `.opencode/skills/news-event-summary/SKILL.md`. `opencode.json` явно разрешает skill tool, а `AGENTS.md` описывает правило для task-workspace.
 
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
+Backend дополнительно встраивает полный текст skill в `TASK.md`. Поэтому результат не зависит от того, решит ли модель самостоятельно вызвать skill tool. Ответ проверяется до возврата клиенту:
 
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
+- запрещены уточняющие вопросы и разговорные ответы;
+- обязательны разделы дайджеста, нумерация и URL источников;
+- контролируется `top_k`;
+- битые/CJK-фрагменты отклоняются;
+- при ошибке формата выполняется повторная генерация, затем возвращается `502`.
 
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
+Пример:
 
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
+```bash
+curl -X POST http://127.0.0.1:8000/summarize-news \
+  -H 'Content-Type: application/json' \
+  -H "X-API-Key: $API_KEY" \
+  --data '{"articles":[{"title":"Example release","url":"https://example.com/news"}],"top_k":3}'
+```
 
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
+## Проверки
 
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
+```bash
+poetry install --with dev
+poetry run ruff check app tests scripts migrations
+poetry run ruff format --check app tests scripts migrations
+poetry run pytest -q
+python -m compileall -q app migrations scripts tests
+```
 
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
+Проверка чистой БД и production-стека:
 
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
+```bash
+docker compose down -v
+docker compose up -d --build
+docker compose ps
+docker compose exec -T postgres psql -U ai_news -d ai_news -c '\dt'
+```
 
-## License
-For open source projects, say how it is licensed.
+`down -v` удаляет данные и допустим только для тестового окружения.
 
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+## Эксплуатация
+
+```bash
+docker compose logs -f api
+docker compose restart api
+docker compose run --rm migrate
+docker compose pull postgres redis qdrant
+docker compose up -d --build
+```
+
+Для публичного production-домена следует поставить перед портом `8000` reverse proxy (Caddy/Nginx/Traefik) с TLS и оставить API key включённым.
+
+## Известные ограничения
+
+- Story-tracking между разными discovery-запусками пока не реализован: похожее продолжающееся событие может создать новую story.
+- Discovery-задачи запускаются в процессе API; для высокой нагрузки нужен отдельный worker/queue.
+- Планировщик периодического discovery не включён.
+- Первый embedding-запрос медленный из-за скачивания и загрузки BGE-M3.

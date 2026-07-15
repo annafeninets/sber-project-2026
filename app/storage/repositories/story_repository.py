@@ -1,8 +1,12 @@
+from collections.abc import Sequence
+
 from sqlalchemy import select
+
 from app.core.models import Story, StoryArticle
 from app.core.schemas import StoryBase
+
 from .base import BaseRepository
-from typing import Optional, Sequence
+
 
 class StoryRepository(BaseRepository):
     def create(self, story_data: StoryBase) -> Story:
@@ -12,10 +16,10 @@ class StoryRepository(BaseRepository):
         self.db.refresh(db_story)
         return db_story
 
-    def get_by_id(self, story_id: int) -> Optional[Story]:
+    def get_by_id(self, story_id: int) -> Story | None:
         return self.db.get(Story, story_id)
 
-    def get_by_cluster_id(self, cluster_id: str) -> Optional[Story]:
+    def get_by_cluster_id(self, cluster_id: str) -> Story | None:
         stmt = select(Story).where(Story.cluster_id == cluster_id)
         return self.db.execute(stmt).scalar_one_or_none()
 

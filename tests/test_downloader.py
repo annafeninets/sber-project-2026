@@ -1,14 +1,24 @@
-from app.ingestion.downloader import ArticleDownloader
+from unittest.mock import Mock
+
+from app.ingestion.downloader import Downloader
 
 
-def test_download():
+def test_download_returns_html() -> None:
+    downloader = Downloader()
+    response = Mock()
+    response.headers = {"Content-Type": "text/html; charset=utf-8"}
+    response.text = "<html><body>ok</body></html>"
+    response.raise_for_status.return_value = None
+    downloader.session.get = Mock(return_value=response)
 
-    downloader = ArticleDownloader()
+    assert downloader.download("https://example.com", max_retries=1) == response.text
 
-    result = downloader.download("https://example.com")
 
-    assert result.success is True
-    assert result.status_code == 200
-    assert result.html is not None
-    assert len(result.html) > 100
-    assert "<html" in result.html.lower()
+def test_download_rejects_non_html() -> None:
+    downloader = Downloader()
+    response = Mock()
+    response.headers = {"Content-Type": "application/pdf"}
+    response.raise_for_status.return_value = None
+    downloader.session.get = Mock(return_value=response)
+
+    assert downloader.download("https://example.com/file.pdf", max_retries=1) is None

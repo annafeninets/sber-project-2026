@@ -1,13 +1,16 @@
-import redis
-import json
-from typing import Optional, List
-from datetime import datetime
-from app.config.settings import settings
-from app.config.logging import logger
 import hashlib
+import json
+from datetime import datetime
+
+import redis
+
+from app.config.logging import logger
+from app.config.settings import settings
+
 
 class DateTimeEncoder(json.JSONEncoder):
     """Custom JSON encoder that handles datetime objects"""
+
     def default(self, obj):
         if isinstance(obj, datetime):
             return obj.isoformat()
@@ -25,12 +28,10 @@ class RedisClient:
             socket_connect_timeout=5,
             socket_timeout=5,
         )
-        self._test_connection()
 
-    def _test_connection(self):
+    def ping(self) -> bool:
         try:
-            self.client.ping()
-            logger.info("Redis connected successfully")
+            return bool(self.client.ping())
         except Exception as e:
             logger.error(f"Redis connection failed: {e}")
             raise
@@ -43,34 +44,30 @@ class RedisClient:
         self.client.setex(f"url:{url}", ttl, "1")
 
     # Embedding Cache
-    def get_embedding(self, text_hash: str) -> Optional[List[float]]:
+    def get_embedding(self, text_hash: str) -> list[float] | None:
         key = f"embedding:{text_hash}"
         data = self.client.get(key)
         if data:
             return json.loads(data)
         return None
 
-    def cache_embedding(self, text_hash: str, embedding: List[float], ttl: int = 86400 * 30):
+    def cache_embedding(self, text_hash: str, embedding: list[float], ttl: int = 86400 * 30):
         key = f"embedding:{text_hash}"
         self.client.setex(key, ttl, json.dumps(embedding))
 
     # Feed Cache
-    def get_feed_items(self, feed_key: str) -> List[dict]:
+    def get_feed_items(self, feed_key: str) -> list[dict]:
         data = self.client.get(f"feed:{feed_key}")
         if data:
             return json.loads(data)
         return []
 
-    def cache_feed_items(self, feed_key: str, items: List[dict], ttl: int = 3600):
+    def cache_feed_items(self, feed_key: str, items: list[dict], ttl: int = 3600):
         """Save feed with datetime serialization support"""
-        self.client.setex(
-            f"feed:{feed_key}", 
-            ttl, 
-            json.dumps(items, cls=DateTimeEncoder)
-        )
+        self.client.setex(f"feed:{feed_key}", ttl, json.dumps(items, cls=DateTimeEncoder))
 
     def generate_text_hash(self, text: str) -> str:
-        return hashlib.sha256(text.encode('utf-8')).hexdigest()
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 redis_client = RedisClient()
