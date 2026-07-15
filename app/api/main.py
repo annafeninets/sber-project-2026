@@ -9,7 +9,7 @@ from sqlalchemy import text
 
 from app.api.deps import get_db
 from app.config.settings import settings
-from app.core.schemas import TopicResponse, UserCreate, UserResponse
+from app.core.schemas import ArticleResponse, TopicResponse, UserCreate, UserResponse
 from app.opencode_runner import (
     OpenCodeError,
     OpenCodeInvalidOutputError,
@@ -63,6 +63,14 @@ async def get_articles(
     repo = ArticleRepository(db)
     articles = repo.get_recent(limit=limit, source=source, language=language)
     return {"total": len(articles), "articles": articles}
+
+
+@app.get("/articles/{article_id}", response_model=ArticleResponse)
+async def get_article(article_id: int, db=Depends(get_db)):
+    article = ArticleRepository(db).get_by_id(article_id)
+    if not article:
+        raise HTTPException(status_code=404, detail="Article not found")
+    return article
 
 
 @app.get("/stories")

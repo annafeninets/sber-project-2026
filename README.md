@@ -15,12 +15,12 @@ Discovery -> ingestion/dedup -> BAAI/bge-m3 -> Qdrant -> DBSCAN/stories
 Сервисы production-compose:
 
 - `api` — FastAPI и OpenCode CLI;
-- `migrate` — обязательный одноразовый `alembic upgrade head`;
+- `frontend` — production-сборка Vue, которую раздаёт Nginx с same-origin прокси `/api`;
 - `postgres` — основное реляционное хранилище;
 - `redis` — URL/feed/embedding cache;
 - `qdrant` — векторный индекс.
 
-PostgreSQL, Redis и Qdrant не публикуют порты на хост. API запускается непривилегированным пользователем контейнера и по умолчанию доступен на порту `8000`.
+PostgreSQL, Redis и Qdrant не публикуют порты на хост. API запускается непривилегированным пользователем контейнера и по умолчанию доступен на порту `8000`, демо-интерфейс — на `8080`. Перед каждым стартом API автоматически выполняется `alembic upgrade head`; при ошибке миграции API не запускается.
 
 ## Запуск в Docker
 
@@ -33,6 +33,7 @@ docker compose build
 docker compose up -d
 docker compose ps
 curl http://127.0.0.1:8000/health
+curl http://127.0.0.1:8080/backend-health
 ```
 
 Все пути, line endings и команды контейнера совместимы с Linux x86_64. PyTorch устанавливается из официального CPU-only index — GPU/CUDA для сервиса не нужны.
@@ -102,10 +103,19 @@ docker compose exec -T postgres psql -U ai_news -d ai_news -c '\dt'
 ```bash
 docker compose logs -f api
 docker compose restart api
-docker compose run --rm migrate
 docker compose pull postgres redis qdrant
 docker compose up -d --build
 ```
+
+Если persistent volume PostgreSQL был создан с одним `POSTGRES_PASSWORD`, а затем пароль в `.env` изменили, контейнер базы останется healthy, но API не сможет применить миграции. Нельзя удалять volume с рабочими данными. Нужно вернуть исходный пароль либо синхронизировать пароль роли PostgreSQL с `.env`, после чего пересоздать API. Проверка успешного запуска:
+
+```bash
+docker compose logs api | grep 'Database migrations are current'
+docker compose exec -T api alembic current
+docker compose exec -T api alembic heads
+```
+
+Каталог фронтенда должен находиться рядом с backend в `../ai-news-aggregator-frontend`; другой путь задаётся через `FRONTEND_CONTEXT`. Демо-логин идентифицирует пользователя по email и предназначен только для демонстрационного стенда, а не для публичного production-доступа.
 
 Для публичного production-домена следует поставить перед портом `8000` reverse proxy (Caddy/Nginx/Traefik) с TLS и оставить API key включённым.
 
