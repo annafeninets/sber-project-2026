@@ -1,44 +1,62 @@
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
-from fastapi.middleware.cors import CORSMiddleware
-from typing import Optional
-from pydantic import BaseModel
+import hmac
+
 import uvicorn
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, PlainTextResponse
+from pydantic import BaseModel
+from sqlalchemy import text
 
 from app.api.deps import get_db
-from app.storage.repositories.article_repository import ArticleRepository
-from app.storage.repositories.topic_repository import TopicRepository
-from app.storage.repositories.story_repository import StoryRepository
-from app.storage.repositories.user_repository import UserRepository
+from app.config.settings import settings
 from app.core.schemas import TopicResponse, UserCreate, UserResponse
-from app.pipeline import run_search, run_topic, run_all_active_topics
-from app.processing.embeddings import embedding_model
-from app.storage.qdrant import qdrant_client
-from fastapi.responses import PlainTextResponse
-
 from app.opencode_runner import (
     OpenCodeError,
+    OpenCodeInvalidOutputError,
     OpenCodeTimeoutError,
     run_opencode_news_summary,
 )
+from app.pipeline import run_all_active_topics, run_search, run_topic
+from app.processing.embeddings import embedding_model
 from app.schemas import SummarizeNewsRequest
+from app.storage.postgres import engine
+from app.storage.qdrant import qdrant_client
+from app.storage.redis import redis_client
+from app.storage.repositories.article_repository import ArticleRepository
+from app.storage.repositories.story_repository import StoryRepository
+from app.storage.repositories.topic_repository import TopicRepository
+from app.storage.repositories.user_repository import UserRepository
 
-
-app = FastAPI(title="AI News Aggregator API")
+app = FastAPI(
+    title="AI News Aggregator API",
+    docs_url=None if settings.APP_ENV == "production" else "/docs",
+    redoc_url=None if settings.APP_ENV == "production" else "/redoc",
+)
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
+    allow_origins=settings.cors_origin_list,
+    allow_credentials=bool(settings.cors_origin_list),
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 
+@app.middleware("http")
+async def require_api_key(request: Request, call_next):
+    public_paths = {"/health", "/health/live", "/docs", "/redoc", "/openapi.json"}
+    if settings.API_KEY and request.url.path not in public_paths:
+        provided = request.headers.get("X-API-Key", "")
+        if not hmac.compare_digest(provided, settings.API_KEY):
+            return JSONResponse(status_code=401, content={"detail": "Invalid or missing API key"})
+    return await call_next(request)
+
+
 @app.get("/articles")
 async def get_articles(
     limit: int = 50,
-    source: Optional[str] = None,
-    language: Optional[str] = None,
+    source: str | None = None,
+    language: str | None = None,
     db=Depends(get_db),
 ):
     """Последние статьи с возможностью фильтрации по источнику и языку"""
@@ -48,29 +66,25 @@ async def get_articles(
 
 
 @app.get("/stories")
-async def get_stories(
-    limit: int = 20,
-    db=Depends(get_db)
-):
+async def get_stories(limit: int = 20, db=Depends(get_db)):
     """Получить сохранённые истории (кластеры статей), уже построенные discovery-пайплайном"""
     repo = StoryRepository(db)
     stories = repo.list_recent(limit=limit)
 
     result = []
     for s in stories:
-        result.append({
-            "id": s.id,
-            "title": s.title,
-            "summary": s.summary,
-            "topic": s.topic,
-            "cluster_id": s.cluster_id,
-            "created_at": s.created_at,
-            "size": len(s.articles),
-            "articles": [
-                {"id": a.id, "title": a.title, "url": a.url, "source": a.source}
-                for a in s.articles
-            ],
-        })
+        result.append(
+            {
+                "id": s.id,
+                "title": s.title,
+                "summary": s.summary,
+                "topic": s.topic,
+                "cluster_id": s.cluster_id,
+                "created_at": s.created_at,
+                "size": len(s.articles),
+                "articles": [{"id": a.id, "title": a.title, "url": a.url, "source": a.source} for a in s.articles],
+            }
+        )
 
     return {"total_stories": len(result), "stories": result}
 
@@ -103,38 +117,58 @@ async def semantic_search(
         article_id = payload.get("article_id")
         article = repo.get_by_id(article_id) if article_id else None
 
-        results.append({
-            "score": hit.get("score"),
-            "article_id": article_id,
-            "title": article.title if article else payload.get("title"),
-            "url": article.url if article else payload.get("url"),
-            "source": article.source if article else payload.get("source"),
-            "language": article.language if article else payload.get("language"),
-            "content_preview": (article.content[:500] if article and article.content else None),
-            "published_date": article.published_date if article else None,
-        })
+        results.append(
+            {
+                "score": hit.get("score"),
+                "article_id": article_id,
+                "title": article.title if article else payload.get("title"),
+                "url": article.url if article else payload.get("url"),
+                "source": article.source if article else payload.get("source"),
+                "language": article.language if article else payload.get("language"),
+                "content_preview": (article.content[:500] if article and article.content else None),
+                "published_date": article.published_date if article else None,
+            }
+        )
 
     return {"query": query, "total": len(results), "results": results}
 
-@app.get("/health1")
-def health1() -> dict[str, str]:
+
+@app.get("/health/live")
+def health_live() -> dict[str, str]:
     return {"status": "ok"}
 
+
 @app.get("/health")
-async def health():
-    return {
-        "status": "healthy",
-        "services": {
-            "postgres": "ok",
-            "redis": "ok",
-            "qdrant": "ok"
-        }
-    }
+def health():
+    checks = {}
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        checks["postgres"] = "ok"
+    except Exception:
+        checks["postgres"] = "unavailable"
+
+    try:
+        redis_client.ping()
+        checks["redis"] = "ok"
+    except Exception:
+        checks["redis"] = "unavailable"
+
+    try:
+        qdrant_client.ping()
+        checks["qdrant"] = "ok"
+    except Exception:
+        checks["qdrant"] = "unavailable"
+
+    healthy = all(status == "ok" for status in checks.values())
+    content = {"status": "healthy" if healthy else "unhealthy", "services": checks}
+    return JSONResponse(status_code=200 if healthy else 503, content=content)
 
 
 # ---------------------------------------------------------------------------
 # Централизованный discovery: поиск по запросу пользователя + база топиков
 # ---------------------------------------------------------------------------
+
 
 class SearchRequest(BaseModel):
     query: str
@@ -143,8 +177,8 @@ class SearchRequest(BaseModel):
 
 class TopicCreateRequest(BaseModel):
     query: str
-    label: Optional[str] = None
-    language: Optional[str] = None
+    label: str | None = None
+    language: str | None = None
     is_system: bool = False
 
 
@@ -224,7 +258,7 @@ async def run_topic_now(topic_id: int, limit: int = 80):
     try:
         return await run_topic(topic_id=topic_id, limit=limit)
     except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e))
+        raise HTTPException(status_code=404, detail=str(e)) from e
 
 
 @app.post("/discovery/run-topics")
@@ -284,6 +318,7 @@ async def get_user_topics(user_id: int, db=Depends(get_db)):
         raise HTTPException(status_code=404, detail="User not found")
     return list(repo.list_topics(user_id))
 
+
 @app.post("/summarize-news", response_class=PlainTextResponse)
 def summarize_news(payload: SummarizeNewsRequest) -> PlainTextResponse:
     if not payload.articles:
@@ -293,10 +328,13 @@ def summarize_news(payload: SummarizeNewsRequest) -> PlainTextResponse:
         summary = run_opencode_news_summary(payload)
     except OpenCodeTimeoutError as exc:
         raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except OpenCodeInvalidOutputError as exc:
+        raise HTTPException(status_code=502, detail="Summarization model returned an invalid response") from exc
     except OpenCodeError as exc:
-        raise HTTPException(status_code=500, detail=str(exc)) from exc
+        raise HTTPException(status_code=502, detail="Summarization service failed") from exc
 
     return PlainTextResponse(summary, media_type="text/plain; charset=utf-8")
+
 
 @app.get("/users/{user_id}/feed")
 async def get_user_feed(user_id: int, limit_per_topic: int = 20, db=Depends(get_db)):
@@ -315,16 +353,18 @@ async def get_user_feed(user_id: int, limit_per_topic: int = 20, db=Depends(get_
     for topic in topics:
         articles = topic_repo.get_articles(topic.id, limit=limit_per_topic)
         for a in articles:
-            feed.append({
-                "topic_id": topic.id,
-                "topic_label": topic.label,
-                "id": a.id,
-                "title": a.title,
-                "url": a.url,
-                "source": a.source,
-                "published_date": a.published_date,
-                "created_at": a.created_at,
-            })
+            feed.append(
+                {
+                    "topic_id": topic.id,
+                    "topic_label": topic.label,
+                    "id": a.id,
+                    "title": a.title,
+                    "url": a.url,
+                    "source": a.source,
+                    "published_date": a.published_date,
+                    "created_at": a.created_at,
+                }
+            )
 
     feed.sort(key=lambda a: a["created_at"], reverse=True)
     return {"user_id": user_id, "topics_count": len(topics), "total": len(feed), "feed": feed}

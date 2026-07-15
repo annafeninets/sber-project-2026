@@ -1,0 +1,79 @@
+from subprocess import CompletedProcess
+
+import pytest
+
+from app import opencode_runner
+from app.opencode_runner import OpenCodeInvalidOutputError, _validate_model_output
+from app.schemas import SummarizeNewsRequest
+
+VALID_OUTPUT = """Топ событий:
+
+1. Компания выпустила продукт
+
+Кратко:
+Компания сообщила о выпуске продукта.
+
+Почему это важно:
+Продукт стал доступен пользователям.
+
+Источники:
+- Example: https://example.com/news
+"""
+
+
+def make_payload() -> SummarizeNewsRequest:
+    return SummarizeNewsRequest.model_validate(
+        {
+            "articles": [
+                {
+                    "title": "Company released a product",
+                    "url": "https://example.com/news",
+                    "description": "The product is available.",
+                }
+            ],
+            "top_k": 3,
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    ("output", "expected"),
+    [
+        (VALID_OUTPUT, True),
+        ("Пожалуйста, уточните, какие новости вас интересуют?", False),
+        (VALID_OUTPUT + "\n损坏", False),
+        ("Топ событий:\n\n1. Без структуры", False),
+    ],
+)
+def test_output_validation(output: str, expected: bool) -> None:
+    assert _validate_model_output(output, top_k=3)[0] is expected
+
+
+def test_retries_invalid_conversational_output(monkeypatch, tmp_path) -> None:
+    responses = iter(["Пожалуйста, уточните входные данные?", VALID_OUTPUT])
+    calls = []
+
+    def fake_run(temp_dir, prompt):
+        calls.append((temp_dir, prompt))
+        return CompletedProcess(["opencode"], 0, stdout=next(responses), stderr="")
+
+    monkeypatch.setattr(opencode_runner, "PROJECT_TMP_DIR", tmp_path)
+    monkeypatch.setattr(opencode_runner.settings, "OPENCODE_MAX_ATTEMPTS", 2)
+    monkeypatch.setattr(opencode_runner, "_run_opencode", fake_run)
+
+    assert opencode_runner.run_opencode_news_summary(make_payload()) == VALID_OUTPUT.strip()
+    assert len(calls) == 2
+    assert "never ask for clarification" in calls[1][1]
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_rejects_invalid_output_after_retry(monkeypatch, tmp_path) -> None:
+    def fake_run(temp_dir, prompt):
+        return CompletedProcess(["opencode"], 0, stdout="Уточните новости?", stderr="")
+
+    monkeypatch.setattr(opencode_runner, "PROJECT_TMP_DIR", tmp_path)
+    monkeypatch.setattr(opencode_runner.settings, "OPENCODE_MAX_ATTEMPTS", 2)
+    monkeypatch.setattr(opencode_runner, "_run_opencode", fake_run)
+
+    with pytest.raises(OpenCodeInvalidOutputError):
+        opencode_runner.run_opencode_news_summary(make_payload())

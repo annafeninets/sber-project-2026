@@ -19,7 +19,7 @@ opencode --version
 ## Запуск
 
 ```bash
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+uvicorn app.api.main:app --host 0.0.0.0 --port 8000
 ```
 
 ## Проверка health endpoint
@@ -32,7 +32,12 @@ curl http://localhost:8000/health
 
 ```json
 {
-  "status": "ok"
+  "status": "healthy",
+  "services": {
+    "postgres": "ok",
+    "redis": "ok",
+    "qdrant": "ok"
+  }
 }
 ```
 
@@ -41,6 +46,7 @@ curl http://localhost:8000/health
 ```bash
 curl -X POST http://localhost:8000/summarize-news \
   -H "Content-Type: application/json" \
+  -H "X-API-Key: $API_KEY" \
   -d @examples/request.json
 ```
 
@@ -100,5 +106,5 @@ OpenAI представила новую модель для разработч�
 Ошибки возвращаются как JSON:
 
 - `400` — список `articles` пустой.
-- `500` — OpenCode завершился с ошибкой или CLI не найден.
+- `502` — OpenCode завершился с ошибкой, CLI не найден или модель вернула ответ неверного формата.
 - `504` — OpenCode не успел завершиться за 180 секунд.

@@ -1,19 +1,21 @@
 import json
+import os
+import re
 import shutil
 import subprocess
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
+from app.config.settings import settings
 from app.schemas import Article, SummarizeNewsRequest
 
-
-OPENCODE_TIMEOUT_SECONDS = 180
 MAX_ARTICLES_FOR_AGENT = 60
 MAX_CONTENT_CHARS = 1800
 OPENCODE_PROMPT = (
-    "Use the news-event-summary skill. Read TASK.md and input_news.json. Follow the instructions exactly. "
-    "Return only the final plain text answer in Russian."
+    "Read TASK.md and input_news.json. The complete news-event-summary skill is embedded in TASK.md "
+    "and is mandatory. Do not ask questions: the input is complete. Follow the requested output format "
+    "exactly and return only the final plain-text answer in Russian."
 )
 SKILL_NAME = "news-event-summary"
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -33,6 +35,10 @@ class OpenCodeTimeoutError(RuntimeError):
     """Raised when OpenCode does not finish in time."""
 
 
+class OpenCodeInvalidOutputError(OpenCodeError):
+    """Raised when the model returns a conversational or malformed answer."""
+
+
 def run_opencode_news_summary(payload: SummarizeNewsRequest) -> str:
     temp_dir: Path | None = None
     try:
@@ -44,46 +50,115 @@ def run_opencode_news_summary(payload: SummarizeNewsRequest) -> str:
         task_path = temp_dir / "TASK.md"
         temp_skill_dir = temp_dir / ".opencode" / "skills" / SKILL_NAME
 
+        skill_text = _load_skill()
         input_path.write_text(
             json.dumps(_build_agent_payload(payload), ensure_ascii=False, indent=2),
             encoding="utf-8",
         )
-        task_path.write_text(_build_task_markdown(payload), encoding="utf-8")
-        if PROJECT_SKILL_DIR.exists():
-            shutil.copytree(PROJECT_SKILL_DIR, temp_skill_dir)
+        task_path.write_text(
+            _build_task_markdown(payload) + "\n\n# Обязательная инструкция skill news-event-summary\n\n" + skill_text,
+            encoding="utf-8",
+        )
+        shutil.copytree(PROJECT_SKILL_DIR, temp_skill_dir)
+        (temp_dir / "opencode.json").write_text(
+            json.dumps(
+                {
+                    "$schema": "https://opencode.ai/config.json",
+                    "permission": {
+                        "read": "allow",
+                        "skill": "allow",
+                        "edit": "deny",
+                        "bash": "deny",
+                        "webfetch": "deny",
+                        "websearch": "deny",
+                        "question": "deny",
+                    },
+                },
+                indent=2,
+            ),
+            encoding="utf-8",
+        )
 
-        try:
-            opencode_command = _find_opencode_command()
-            result = subprocess.run(
-                [opencode_command, "run", OPENCODE_PROMPT],
-                cwd=temp_dir,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=OPENCODE_TIMEOUT_SECONDS,
-                check=False,
-            )
-        except subprocess.TimeoutExpired as exc:
-            raise OpenCodeTimeoutError("OpenCode timed out") from exc
-        except FileNotFoundError as exc:
-            raise OpenCodeError(
-                "OpenCode CLI was not found. Make sure `opencode` is installed and available in PATH."
-            ) from exc
+        last_output = ""
+        last_reason = "empty response"
+        for attempt in range(1, settings.OPENCODE_MAX_ATTEMPTS + 1):
+            prompt = OPENCODE_PROMPT
+            if attempt > 1:
+                prompt += (
+                    " Your previous answer was rejected because it did not match the required final format "
+                    f"({last_reason}). Generate the answer again; never ask for clarification."
+                )
+            result = _run_opencode(temp_dir, prompt)
+            candidate = _clean_model_output(result.stdout)
+            is_valid, reason = _validate_model_output(candidate, payload.top_k)
+            if is_valid:
+                return candidate
+            last_output = candidate
+            last_reason = reason
 
-        if result.returncode != 0:
-            stderr = result.stderr.strip()
-            message = "OpenCode failed"
-            if stderr:
-                message = f"{message}: {stderr}"
-            raise OpenCodeError(message, stderr=stderr)
-
-        return _clean_model_output(result.stdout.strip())
+        preview = last_output[:300].replace("\n", " ")
+        raise OpenCodeInvalidOutputError(
+            f"OpenCode returned an invalid summary after {settings.OPENCODE_MAX_ATTEMPTS} attempts: "
+            f"{last_reason}. Output preview: {preview}"
+        )
     except (OSError, shutil.Error) as exc:
         raise OpenCodeError(f"Failed to prepare OpenCode workspace: {exc}") from exc
     finally:
         if temp_dir is not None:
             shutil.rmtree(temp_dir, ignore_errors=True)
+
+
+def _load_skill() -> str:
+    skill_path = PROJECT_SKILL_DIR / "SKILL.md"
+    if not skill_path.is_file():
+        raise OpenCodeError(f"Required OpenCode skill is missing: {skill_path}")
+    return skill_path.read_text(encoding="utf-8")
+
+
+def _run_opencode(temp_dir: Path, prompt: str) -> subprocess.CompletedProcess[str]:
+    try:
+        opencode_command = _find_opencode_command()
+        env = os.environ.copy()
+        env.update(
+            {
+                "NO_COLOR": "1",
+                "TERM": "dumb",
+                "OPENCODE_DISABLE_AUTOUPDATE": "1",
+            }
+        )
+        result = subprocess.run(
+            [
+                opencode_command,
+                "run",
+                "--model",
+                settings.OPENCODE_MODEL,
+                "--dir",
+                str(temp_dir),
+                prompt,
+            ],
+            cwd=temp_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=settings.OPENCODE_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise OpenCodeTimeoutError("OpenCode timed out") from exc
+    except FileNotFoundError as exc:
+        raise OpenCodeError(
+            "OpenCode CLI was not found. Make sure `opencode` is installed and available in PATH."
+        ) from exc
+
+    if result.returncode != 0:
+        stderr = _strip_ansi(result.stderr).strip()
+        message = "OpenCode failed"
+        if stderr:
+            message = f"{message}: {stderr[-1000:]}"
+        raise OpenCodeError(message, stderr=stderr)
+    return result
 
 
 def _find_opencode_command() -> str:
@@ -94,6 +169,10 @@ def _find_opencode_command() -> str:
 
 
 def _clean_model_output(value: str) -> str:
+    value = _strip_ansi(value).strip()
+    if value.startswith("```") and value.endswith("```"):
+        value = re.sub(r"^```(?:text|markdown)?\s*", "", value)
+        value = re.sub(r"\s*```$", "", value)
     replacements = {
         "signalizeровать": "сигнализировать",
         "фронтальных моделей": "frontier-моделей",
@@ -103,7 +182,52 @@ def _clean_model_output(value: str) -> str:
     }
     for source, target in replacements.items():
         value = value.replace(source, target)
-    return value
+    return value.strip()
+
+
+def _strip_ansi(value: str) -> str:
+    return re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", value)
+
+
+def _validate_model_output(value: str, top_k: int) -> tuple[bool, str]:
+    if not value:
+        return False, "the response is empty"
+
+    lowered = value.casefold()
+    clarification_markers = (
+        "уточните",
+        "пожалуйста, уточните",
+        "предоставьте данные",
+        "пришлите json",
+        "нужна дополнительная информация",
+        "не могли бы вы",
+    )
+    if any(marker in lowered for marker in clarification_markers):
+        return False, "the response asks a clarifying question"
+    if "�" in value or re.search(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]", value):
+        return False, "the response contains corrupted or unexpected CJK characters"
+
+    insufficient_prefix = "Во входных данных недостаточно новостных событий для группировки."
+    if value.startswith(insufficient_prefix):
+        if "http://" not in value and "https://" not in value:
+            return False, "the insufficient-data response has no sources"
+        return True, ""
+
+    required_sections = ("Топ событий:", "Кратко:", "Почему это важно:", "Источники:")
+    missing = [section for section in required_sections if section not in value]
+    if missing:
+        return False, f"missing required sections: {', '.join(missing)}"
+    if not value.startswith("Топ событий:"):
+        return False, "the response contains text before the digest"
+    if "http://" not in value and "https://" not in value:
+        return False, "the response has no source URLs"
+
+    event_count = len(re.findall(r"(?m)^\d+\.\s+\S", value))
+    if event_count < 1:
+        return False, "the response contains no numbered events"
+    if event_count > top_k:
+        return False, f"the response contains {event_count} events, limit is {top_k}"
+    return True, ""
 
 
 def _build_agent_payload(payload: SummarizeNewsRequest) -> dict:
@@ -176,7 +300,7 @@ def _published_timestamp(article: Article) -> float:
         return 0.0
 
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=timezone.utc)
+        parsed = parsed.replace(tzinfo=UTC)
     return parsed.timestamp()
 
 
@@ -252,7 +376,8 @@ def _build_task_markdown(payload: SummarizeNewsRequest) -> str:
 <2–4 предложения, что произошло.>
 
 Почему это важно:
-<1–2 предложения. Если важность неясна, напиши нейтрально.>
+<1–2 предложения только по входным фактам. Если важность прямо не следует из входа, напиши:
+"Значимость события не уточняется во входных данных.">
 
 Источники:
 - <source>: <url>
@@ -279,6 +404,7 @@ def _build_task_markdown(payload: SummarizeNewsRequest) -> str:
 - Не используй слова вроде "шок", "сенсация", "революция", если этого нет в источниках.
 - Не копируй длинные куски текста из статей.
 - Не придумывай даты, цифры, имена, причины и последствия.
+- Не выводи влияние, конкуренцию, расширение рынка или другие последствия, если они прямо не указаны во входных данных.
 - Если статьи на английском, всё равно отвечай на русском.
 - Если статья похожа на дубль, не делай под неё отдельное событие.
 - Если входных статей много, выбери только самые важные события.

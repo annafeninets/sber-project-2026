@@ -1,73 +1,74 @@
-from pydantic import BaseModel, HttpUrl
 from datetime import datetime
-from typing import List, Optional
+
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+
 
 class ArticleBase(BaseModel):
     url: HttpUrl
-    title: str
-    content: Optional[str] = None
-    summary: Optional[str] = None
-    language: Optional[str] = None
-    authors: Optional[List[str]] = None
-    published_date: Optional[datetime] = None
-    source: Optional[str] = None
-    hash: Optional[str] = None
+    title: str = Field(min_length=1, max_length=500)
+    content: str | None = None
+    summary: str | None = None
+    language: str | None = None
+    authors: list[str] | None = None
+    published_date: datetime | None = None
+    source: str | None = None
+    hash: str | None = None
+
 
 class ArticleCreate(ArticleBase):
     pass
 
+
 class ArticleResponse(ArticleBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     created_at: datetime
     updated_at: datetime
 
-    class Config:
-        from_attributes = True
 
 class StoryBase(BaseModel):
     title: str
-    summary: Optional[str] = None
-    topic: Optional[str] = None
+    summary: str | None = None
+    topic: str | None = None
     cluster_id: str
 
+
 class StoryResponse(StoryBase):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     created_at: datetime
-    articles: List[ArticleResponse] = []
-
-    class Config:
-        from_attributes = True
+    articles: list[ArticleResponse] = Field(default_factory=list)
 
 
 class TopicCreate(BaseModel):
-    query: str
-    label: Optional[str] = None
-    language: Optional[str] = None
+    query: str = Field(min_length=1, max_length=500)
+    label: str | None = None
+    language: str | None = None
     is_system: bool = False
 
 
 class TopicResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     query: str
-    label: Optional[str] = None
-    language: Optional[str] = None
+    label: str | None = None
+    language: str | None = None
     is_system: bool
     is_active: bool
     created_at: datetime
-    last_run_at: Optional[datetime] = None
-
-    class Config:
-        from_attributes = True
+    last_run_at: datetime | None = None
 
 
 class UserCreate(BaseModel):
-    email: str
+    email: str = Field(min_length=3, max_length=255, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: int
     email: str
     created_at: datetime
-
-    class Config:
-        from_attributes = True

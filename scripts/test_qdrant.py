@@ -10,10 +10,7 @@ if client.collection_exists(collection):
 
 client.create_collection(
     collection_name=collection,
-    vectors_config=VectorParams(
-        size=1024,
-        distance=Distance.COSINE
-    ),
+    vectors_config=VectorParams(size=1024, distance=Distance.COSINE),
 )
 
 print("Qdrant works!")

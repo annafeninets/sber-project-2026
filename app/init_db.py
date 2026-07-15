@@ -1,9 +1,8 @@
-from app.storage.postgres import Base, engine
+from app.storage.postgres import init_db as apply_migrations
 
 
 def init_db():
-    Base.metadata.create_all(bind=engine)
-    print("DATABASE INITIALIZED")
+    apply_migrations()
 
 
 if __name__ == "__main__":

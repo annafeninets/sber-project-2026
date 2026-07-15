@@ -1,4 +1,4 @@
-from typing import Any, Optional
+from typing import Any
 
 from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 
@@ -6,15 +6,15 @@ from pydantic import BaseModel, Field, HttpUrl, field_validator, model_validator
 class Article(BaseModel):
     title: str = Field(..., min_length=1)
     url: HttpUrl
-    source: Optional[str] = None
-    published_at: Optional[str] = None
-    language: Optional[str] = None
-    description: Optional[str] = None
-    text: Optional[str] = None
+    source: str | None = None
+    published_at: str | None = None
+    language: str | None = None
+    description: str | None = None
+    text: str | None = None
 
     @field_validator("source", mode="before")
     @classmethod
-    def normalize_source(cls, value: Any) -> Optional[str]:
+    def normalize_source(cls, value: Any) -> str | None:
         if value is None:
             return None
         if isinstance(value, dict):
@@ -59,11 +59,7 @@ class SummarizeNewsRequest(BaseModel):
         if raw_articles is None:
             return value
 
-        articles = [
-            article
-            for article in (_normalize_article(item) for item in raw_articles)
-            if article is not None
-        ]
+        articles = [article for article in (_normalize_article(item) for item in raw_articles) if article is not None]
         return {
             "articles": articles,
             "target_language": value.get("target_language", "ru"),
@@ -75,7 +71,7 @@ def _is_external_articles_payload(value: dict[str, Any]) -> bool:
     return "status" in value or "totalResults" in value
 
 
-def _normalize_article(item: Any) -> Optional[dict[str, Any]]:
+def _normalize_article(item: Any) -> dict[str, Any] | None:
     if not isinstance(item, dict):
         return None
 

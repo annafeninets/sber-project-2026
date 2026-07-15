@@ -6,34 +6,39 @@
   - API /discovery/search — разовый поиск по запросу пользователя
   - API /discovery/run-topics — плановый прогон по базе топиков
 """
-from typing import Optional, Dict, Any, List
-import uuid
+
 import asyncio
+import uuid
+from typing import Any
+
+from pydantic import HttpUrl, ValidationError
+
+from app.config.logging import logger
+from app.core.schemas import StoryBase
 from app.discovery.clients.service import DiscoveryService
 from app.ingestion.pipeline import process_articles
-from app.processing.embeddings import embedding_model
-from app.processing.clustering import story_builder
-from app.storage.qdrant import qdrant_client
-from app.storage.postgres import get_db
-from app.storage.repositories.topic_repository import TopicRepository
-from app.storage.repositories.story_repository import StoryRepository
-from app.core.schemas import StoryBase
-from pydantic import HttpUrl, ValidationError
-from app.config.logging import logger
 from app.opencode_runner import (
     OpenCodeError,
     OpenCodeTimeoutError,
     run_opencode_news_summary,
 )
+from app.processing.clustering import story_builder
+from app.processing.embeddings import embedding_model
 from app.schemas import Article, SummarizeNewsRequest
+from app.storage.postgres import get_db
+from app.storage.qdrant import qdrant_client
+from app.storage.repositories.article_repository import ArticleRepository
+from app.storage.repositories.story_repository import StoryRepository
+from app.storage.repositories.topic_repository import TopicRepository
+
 
 async def run_discovery_cycle(
-    query: Optional[str] = None,
-    topic_id: Optional[int] = None,
+    query: str | None = None,
+    topic_id: int | None = None,
     limit: int = 80,
     summarize: bool = True,
     max_stories_to_summarize: int = 5,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """
     Один полный проход пайплайна. topic_id, если передан, привязывает найденные статьи к топику.
 
@@ -51,23 +56,11 @@ async def run_discovery_cycle(
 
     processed = await process_articles(raw_articles)
 
-    for article in processed:
-        text = article.get("text", "")[:2000]
-        emb = embedding_model.get_embedding(text)
-        article["embedding"] = emb
+    indexed_articles = await asyncio.to_thread(_index_articles, processed)
+    indexed_ids = {article["id"] for article in indexed_articles if article.get("id")}
+    await asyncio.to_thread(_repair_pending_embeddings, indexed_ids)
 
-        qdrant_client.add_article(
-            vector=emb,
-            payload={
-                "title": article.get("title"),
-                "url": article.get("url"),
-                "source": article.get("source"),
-                "language": article.get("language"),
-            },
-            article_id=article.get("id"),
-        )
-
-    stories = story_builder.build_stories(processed) if processed else []
+    stories = story_builder.build_stories(indexed_articles) if indexed_articles else []
     saved_story_ids = _persist_stories(stories, topic_label=query)
 
     if summarize and saved_story_ids:
@@ -87,13 +80,64 @@ async def run_discovery_cycle(
         "topic_id": topic_id,
         "discovered": len(raw_articles),
         "new_articles": len(processed),
+        "indexed_articles": len(indexed_articles),
         "stories": len(stories),
         "saved_story_ids": saved_story_ids,
         "sample_titles": [a.get("title") for a in processed[:5]],
     }
 
 
-def _persist_stories(stories: List[Dict[str, Any]], topic_label: Optional[str] = None) -> List[int]:
+def _index_articles(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    indexed = []
+    for article in articles:
+        article_id = article.get("id")
+        try:
+            embedding = embedding_model.get_embedding(article.get("text", "")[:2000])
+            point_id = qdrant_client.add_article(
+                vector=embedding,
+                payload={
+                    "title": article.get("title"),
+                    "url": article.get("url"),
+                    "source": article.get("source"),
+                    "language": article.get("language"),
+                },
+                article_id=article_id,
+            )
+            if article_id:
+                with get_db() as db:
+                    ArticleRepository(db).update_embedding(article_id, point_id)
+            article["embedding"] = embedding
+            indexed.append(article)
+        except Exception as exc:
+            logger.exception(f"Failed to index article {article_id}: {exc}")
+    return indexed
+
+
+def _repair_pending_embeddings(skip_ids: set[int], limit: int = 50) -> None:
+    """Retry articles left in Postgres after a previous Qdrant/model failure."""
+    with get_db() as db:
+        repo = ArticleRepository(db)
+        pending = [article for article in repo.list_without_embedding(limit=limit) if article.id not in skip_ids]
+        for article in pending:
+            try:
+                embedding = embedding_model.get_embedding((article.content or "")[:2000])
+                point_id = qdrant_client.add_article(
+                    vector=embedding,
+                    payload={
+                        "title": article.title,
+                        "url": article.url,
+                        "source": article.source,
+                        "language": article.language,
+                    },
+                    article_id=article.id,
+                )
+                repo.update_embedding(article.id, point_id)
+                logger.info(f"Repaired Qdrant index for article {article.id}")
+            except Exception as exc:
+                logger.warning(f"Could not repair article {article.id}: {exc}")
+
+
+def _persist_stories(stories: list[dict[str, Any]], topic_label: str | None = None) -> list[int]:
     """
     Сохраняет кластеры, построенные story_builder'ом, в Postgres (Story + StoryArticle).
 
@@ -104,7 +148,7 @@ def _persist_stories(stories: List[Dict[str, Any]], topic_label: Optional[str] =
     if not stories:
         return []
 
-    saved_ids: List[int] = []
+    saved_ids: list[int] = []
     with get_db() as db:
         story_repo = StoryRepository(db)
         for story in stories:
@@ -113,12 +157,14 @@ def _persist_stories(stories: List[Dict[str, Any]], topic_label: Optional[str] =
                 continue
 
             cluster_id = f"{uuid.uuid4().hex[:16]}"
-            db_story = story_repo.create(StoryBase(
-                title=story.get("title", "Untitled Story"),
-                summary=None,
-                topic=topic_label,
-                cluster_id=cluster_id,
-            ))
+            db_story = story_repo.create(
+                StoryBase(
+                    title=story.get("title", "Untitled Story"),
+                    summary=None,
+                    topic=topic_label,
+                    cluster_id=cluster_id,
+                )
+            )
 
             for article in articles:
                 article_id = article.get("id")
@@ -141,7 +187,7 @@ def _to_http_url(value: str | None) -> HttpUrl | None:
         return None
 
 
-def _summarize_stories(story_ids: List[int], max_stories: int = 5, max_articles_per_story: int = 15) -> None:
+def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_per_story: int = 15) -> None:
     """
     Генерирует суммаризацию для историй через OpenCode.
 
@@ -173,15 +219,17 @@ def _summarize_stories(story_ids: List[int], max_stories: int = 5, max_articles_
                 if not url:
                     continue
 
-                article_objects.append(Article(
-                    title=a.title or "Untitled",
-                    url=url,
-                    source=a.source or "unknown",
-                    published_at=a.published_date.isoformat() if a.published_date else None,
-                    language=a.language or "en",
-                    description=getattr(a, "description", None),
-                    text=getattr(a, "content", None),
-                ))
+                article_objects.append(
+                    Article(
+                        title=a.title or "Untitled",
+                        url=url,
+                        source=a.source or "unknown",
+                        published_at=a.published_date.isoformat() if a.published_date else None,
+                        language=a.language or "en",
+                        description=getattr(a, "description", None),
+                        text=getattr(a, "content", None),
+                    )
+                )
 
             if not article_objects:
                 logger.warning(f"Story {story.id} has no articles with valid URLs, skipping")
@@ -190,11 +238,7 @@ def _summarize_stories(story_ids: List[int], max_stories: int = 5, max_articles_
             logger.info(f"Summarizing story {story.id} with {len(article_objects)} articles")
 
             try:
-                request = SummarizeNewsRequest(
-                    articles=article_objects,
-                    target_language="ru",
-                    top_k=5
-                )
+                request = SummarizeNewsRequest(articles=article_objects, target_language="ru", top_k=5)
 
                 summary = run_opencode_news_summary(request)
 
@@ -204,20 +248,17 @@ def _summarize_stories(story_ids: List[int], max_stories: int = 5, max_articles_
 
             except OpenCodeTimeoutError as e:
                 logger.error(f"Timeout summarizing story {story.id}: {e}")
-                story.summary = f"[Таймаут суммаризации: {str(e)}]"
-                db.commit()
 
             except OpenCodeError as e:
                 logger.error(f"OpenCode error summarizing story {story.id}: {e}")
-                story.summary = f"[Ошибка суммаризации: {str(e)}]"
-                db.commit()
 
             except Exception as e:
                 logger.error(f"Unexpected error summarizing story {story.id}: {e}")
 
     logger.info("Summarization complete")
 
-async def run_search(query: str, limit: int = 50) -> Dict[str, Any]:
+
+async def run_search(query: str, limit: int = 50) -> dict[str, Any]:
     """
     Поиск по запросу пользователя. Находит существующий топик с таким же query
     (повторный поиск по той же теме копит статьи в один пул) либо создаёт новый.
@@ -230,7 +271,7 @@ async def run_search(query: str, limit: int = 50) -> Dict[str, Any]:
     return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit)
 
 
-async def run_topic(topic_id: int, limit: int = 80) -> Dict[str, Any]:
+async def run_topic(topic_id: int, limit: int = 80) -> dict[str, Any]:
     """Прогон discovery по конкретному топику из базы (например, по кнопке 'обновить')."""
     with get_db() as db:
         topic_repo = TopicRepository(db)
@@ -242,7 +283,7 @@ async def run_topic(topic_id: int, limit: int = 80) -> Dict[str, Any]:
     return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit)
 
 
-async def run_all_active_topics(limit_per_topic: int = 50) -> Dict[str, Any]:
+async def run_all_active_topics(limit_per_topic: int = 50) -> dict[str, Any]:
     """
     Плановый прогон discovery по всем активным топикам в базе.
     Пока вызывается вручную через API, потом это будет точка
@@ -253,7 +294,7 @@ async def run_all_active_topics(limit_per_topic: int = 50) -> Dict[str, Any]:
         topic_repo = TopicRepository(db)
         topics = list(topic_repo.list_all(only_active=True))
 
-    results: List[Dict[str, Any]] = []
+    results: list[dict[str, Any]] = []
     for topic in topics:
         try:
             result = await run_discovery_cycle(query=topic.query, topic_id=topic.id, limit=limit_per_topic)

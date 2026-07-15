@@ -1,6 +1,6 @@
-import streamlit as st
-import requests
 import pandas as pd
+import requests
+import streamlit as st
 
 st.set_page_config(page_title="AI News Aggregator", layout="wide")
 st.title("📰 AI News Aggregator")
@@ -12,7 +12,7 @@ tab1, tab2 = st.tabs(["Последние новости", "Истории"])
 with tab1:
     st.header("Последние статьи")
     limit = st.slider("Количество", 10, 100, 30)
-    
+
     try:
         with st.spinner("Загрузка..."):
             resp = requests.get(f"{API_URL}/articles?limit={limit}", timeout=10)
@@ -20,7 +20,7 @@ with tab1:
                 data = resp.json()
                 if data.get("articles"):
                     df = pd.DataFrame(data["articles"])
-                    st.dataframe(df[["title", "source", "published_date"]], width='stretch')
+                    st.dataframe(df[["title", "source", "published_date"]], width="stretch")
                 else:
                     st.info("Пока нет статей")
             else:

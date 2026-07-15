@@ -1,22 +1,22 @@
-from sqlalchemy import select
-from typing import List, Optional, Sequence
+from collections.abc import Sequence
 from datetime import datetime
-from app.core.models import Topic
-from app.core.models import TopicArticle
-from app.core.models import Article
+
+from sqlalchemy import select
+
+from app.core.models import Article, Topic, TopicArticle
+
 from .base import BaseRepository
 
 
-
 class TopicRepository(BaseRepository):
-    def get_by_id(self, topic_id: int) -> Optional[Topic]:
+    def get_by_id(self, topic_id: int) -> Topic | None:
         return self.db.get(Topic, topic_id)
 
-    def get_by_query(self, query: str) -> Optional[Topic]:
+    def get_by_query(self, query: str) -> Topic | None:
         stmt = select(Topic).where(Topic.query == query)
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def get_or_create(self, query: str, label: Optional[str] = None, is_system: bool = False) -> Topic:
+    def get_or_create(self, query: str, label: str | None = None, is_system: bool = False) -> Topic:
         """
         Возвращает существующий топик с таким query, либо создаёт новый.
         Используется в двух случаях: когда пользователь ищет что-то сам (is_system=False) и когда система предлагает стандартные темы при первом знакомстве с сервисом (is_system=True).
@@ -42,7 +42,7 @@ class TopicRepository(BaseRepository):
         stmt = select(Topic).where(Topic.is_system == True)  # noqa: E712
         return self.db.execute(stmt).scalars().all()
 
-    def set_active(self, topic_id: int, is_active: bool) -> Optional[Topic]:
+    def set_active(self, topic_id: int, is_active: bool) -> Topic | None:
         topic = self.get_by_id(topic_id)
         if topic:
             topic.is_active = is_active
@@ -72,7 +72,7 @@ class TopicRepository(BaseRepository):
         self.db.add(link)
         self.commit()
 
-    def get_articles(self, topic_id: int, limit: int = 100) -> List[Article]:
+    def get_articles(self, topic_id: int, limit: int = 100) -> list[Article]:
         topic = self.get_by_id(topic_id)
         if not topic:
             return []

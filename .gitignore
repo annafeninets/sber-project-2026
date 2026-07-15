@@ -37,6 +37,7 @@ mediacloud_collections.json
 *.json
 !config/*.json
 !*.config.json
+!opencode.json
 
 *.tmp
 *.temp

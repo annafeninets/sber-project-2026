@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
-from typing import List, Dict, Any, Optional
+from typing import Any
+
 from app.core.enums import SourceType
 
 
@@ -7,7 +8,7 @@ class DiscoverySource(ABC):
     """Базовый абстрактный класс для всех источников"""
 
     @abstractmethod
-    async def fetch(self, query: Optional[str] = None, limit: int = 100) -> List[Dict]:
+    async def fetch(self, query: str | None = None, limit: int = 100) -> list[dict]:
         """
         Fetch articles from source.
         query: поисковый запрос (для "search"-источников: SearchApi, Tavily,
@@ -22,6 +23,7 @@ class DiscoverySource(ABC):
         pass
 
 
-class DiscoveredArticleDict(Dict[str, Any]):
+class DiscoveredArticleDict(dict[str, Any]):
     """Тип для единообразия статей"""
+
     pass

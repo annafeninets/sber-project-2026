@@ -1,7 +1,7 @@
-import requests
-from typing import List, Dict, Optional
-from app.config.settings import settings
+import httpx
+
 from app.config.logging import logger
+from app.config.settings import settings
 
 
 class CurrentsAPIService:
@@ -14,31 +14,33 @@ class CurrentsAPIService:
         self.api_key = settings.CURRENTS_API_KEY
         self.language = "ru"
 
-    async def fetch(self, query: Optional[str] = None, limit: int = 30) -> List[Dict]:
+    async def fetch(self, query: str | None = None, limit: int = 30) -> list[dict]:
         # query игнорируется: /v1/latest-news отдаёт общий фид, а не поиск
         if not self.api_key:
             return []
         try:
-            response = requests.get(
-                "https://api.currentsapi.services/v1/latest-news",
-                params={
-                    "apiKey": self.api_key,
-                    "language": self.language,
-                    "page_size": min(limit, 20),
-                },
-                timeout=15,
-            )
+            async with httpx.AsyncClient(timeout=15) as client:
+                response = await client.get(
+                    "https://api.currentsapi.services/v1/latest-news",
+                    params={
+                        "apiKey": self.api_key,
+                        "language": self.language,
+                        "page_size": min(limit, 20),
+                    },
+                )
             if response.status_code == 200:
                 data = response.json()
                 articles = []
                 for item in data.get("news", [])[:limit]:
-                    articles.append({
-                        "title": item.get("title"),
-                        "url": item.get("url"),
-                        "text": item.get("description", ""),
-                        "source": "CurrentsAPI",
-                        "published_date": item.get("published"),
-                    })
+                    articles.append(
+                        {
+                            "title": item.get("title"),
+                            "url": item.get("url"),
+                            "text": item.get("description", ""),
+                            "source": "CurrentsAPI",
+                            "published_date": item.get("published"),
+                        }
+                    )
                 logger.info(f"CurrentsAPI returned {len(articles)} articles")
                 return articles
             else:

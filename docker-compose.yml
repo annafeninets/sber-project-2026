@@ -1,71 +1,128 @@
-version: "3.9"
+name: ai-news-aggregator
+
+x-app-environment: &app-environment
+  APP_ENV: ${APP_ENV:-production}
+  DEBUG: ${DEBUG:-false}
+  API_KEY: ${API_KEY:?Set API_KEY in .env}
+  CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: 5432
+  POSTGRES_USER: ai_news
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+  POSTGRES_DB: ai_news
+  REDIS_HOST: redis
+  REDIS_PORT: 6379
+  QDRANT_HOST: qdrant
+  QDRANT_PORT: 6333
+  OPENCODE_MODEL: ${OPENCODE_MODEL:-opencode/big-pickle}
+  OPENCODE_TIMEOUT_SECONDS: ${OPENCODE_TIMEOUT_SECONDS:-180}
+  OPENCODE_MAX_ATTEMPTS: ${OPENCODE_MAX_ATTEMPTS:-2}
+  TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+  SERPER_API_KEY: ${SERPER_API_KEY:-}
+  THENEWSAPI_KEY: ${THENEWSAPI_KEY:-}
+  SEARCHAPI_API_KEY: ${SEARCHAPI_API_KEY:-}
+  CURRENTS_API_KEY: ${CURRENTS_API_KEY:-}
+  MEDIACLOUD_API_KEY: ${MEDIACLOUD_API_KEY:-}
+  MEDIACLOUD_COLLECTION_IDS: ${MEDIACLOUD_COLLECTION_IDS:-}
+  MINIFLUX_BASE_URL: ${MINIFLUX_BASE_URL:-}
+  MINIFLUX_API_KEY: ${MINIFLUX_API_KEY:-}
+
+x-app-base: &app-base
+  build:
+    context: .
+    args:
+      OPENCODE_VERSION: ${OPENCODE_VERSION:-1.17.18}
+  image: ai-news-aggregator:${IMAGE_TAG:-local}
+  environment: *app-environment
 
 services:
   postgres:
-    image: postgres:16
-    container_name: ai-postgres
-
+    image: postgres:16-alpine
     restart: unless-stopped
-
     environment:
       POSTGRES_DB: ai_news
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-
-    ports:
-      - "5432:5432"
-    
+      POSTGRES_USER: ai_news
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready", "-U", "postgres"]
-      interval: 10s
-      start_period: 30s
-
+      test: ["CMD-SHELL", "pg_isready -U ai_news -d ai_news"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
 
   redis:
     image: redis:7-alpine
-    container_name: ai-redis
-
     restart: unless-stopped
-
-    ports:
-      - "6379:6379"
-
+    command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
 
   qdrant:
-    image: qdrant/qdrant:latest
-    container_name: ai-qdrant
-
+    image: qdrant/qdrant:v1.18.2
     restart: unless-stopped
-
-    ports:
-      - "6333:6333"
-      - "6334:6334"
-
     volumes:
       - qdrant_data:/qdrant/storage
-  miniflux:
-    image: miniflux/miniflux:latest
-    container_name: miniflux
-    ports:
-      - "8080:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/6333'"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    networks: [backend]
+
+  migrate:
+    <<: *app-base
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
     depends_on:
       postgres:
         condition: service_healthy
-    environment:
-      - DATABASE_URL=postgres://postgres:postgres@postgres:5432/ai_news?sslmode=disable
-      - RUN_MIGRATIONS=1
-      - CREATE_ADMIN=1
-      - ADMIN_USERNAME=admin
-      - ADMIN_PASSWORD=mini2flu4xult6rake1y
-    restart: unless-stopped    
-    sysctls:
-      - net.ipv6.conf.all.disable_ipv6=1
+    networks: [backend]
+
+  api:
+    <<: *app-base
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+    ports:
+      - "${APP_BIND_ADDRESS:-0.0.0.0}:${APP_PORT:-8000}:8000"
+    volumes:
+      - huggingface_cache:/home/app/.cache/huggingface
+      - opencode_data:/home/app/.local/share/opencode
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3)",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
+    stop_grace_period: 30s
+    networks: [backend]
+
+networks:
+  backend:
+    driver: bridge
 
 volumes:
   postgres_data:
   redis_data:
   qdrant_data:
+  huggingface_cache:
+  opencode_data:
