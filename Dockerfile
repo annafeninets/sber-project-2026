@@ -3,6 +3,7 @@ FROM node:22-bookworm-slim
 ARG OPENCODE_VERSION=1.17.18
 
 ENV DEBIAN_FRONTEND=noninteractive \
+    VIRTUAL_ENV=/opt/venv \
     PATH=/opt/venv/bin:$PATH \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -22,7 +23,8 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY pyproject.toml poetry.lock ./
-RUN poetry install --only main --no-root
+RUN poetry install --only main --no-root \
+    && python -c "import fastapi, pydantic, torch"
 
 COPY . .
 
