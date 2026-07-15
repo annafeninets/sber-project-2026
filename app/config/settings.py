@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     OPENCODE_TIMEOUT_SECONDS: int = Field(default=180, ge=10, le=900)
     OPENCODE_MAX_ATTEMPTS: int = Field(default=2, ge=1, le=3)
 
+    ENABLE_SCHEDULER: bool = True
+    DISCOVERY_SCHEDULE_HOURS: int = 6
+
     @property
     def DATABASE_URL(self) -> str:
         return URL.create(

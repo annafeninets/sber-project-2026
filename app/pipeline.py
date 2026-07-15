@@ -203,7 +203,6 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_
 
     with get_db() as db:
         story_repo = StoryRepository(db)
-
         stories = [s for s in (story_repo.get_by_id(sid) for sid in story_ids) if s is not None]
         stories.sort(key=lambda s: len(s.articles), reverse=True)
         stories = stories[:max_stories]
@@ -240,6 +239,11 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_
             try:
                 request = SummarizeNewsRequest(articles=article_objects, target_language="ru", top_k=5)
 
+                request = SummarizeNewsRequest(
+                    articles=article_objects,
+                    target_language="ru",
+                    top_k=5
+                )
                 summary = run_opencode_news_summary(request)
 
                 story.summary = summary

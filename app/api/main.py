@@ -1,36 +1,50 @@
 import hmac
 
-import uvicorn
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
+from contextlib import asynccontextmanager
+import uvicorn
+from fastapi import Request
+from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import text
-
 from app.api.deps import get_db
 from app.config.settings import settings
 from app.core.schemas import TopicResponse, UserCreate, UserResponse
+from app.pipeline import run_search, run_topic, run_all_active_topics
+from app.processing.embeddings import embedding_model
+from app.storage.qdrant import qdrant_client
+from app.scheduler import start_scheduler, stop_scheduler
+from app.tasks import task_store
+from app.config.logging import logger
+
 from app.opencode_runner import (
     OpenCodeError,
     OpenCodeInvalidOutputError,
     OpenCodeTimeoutError,
     run_opencode_news_summary,
 )
-from app.pipeline import run_all_active_topics, run_search, run_topic
-from app.processing.embeddings import embedding_model
 from app.schemas import SummarizeNewsRequest
 from app.storage.postgres import engine
-from app.storage.qdrant import qdrant_client
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
 from app.storage.repositories.user_repository import UserRepository
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    start_scheduler()
+    yield
+    stop_scheduler()
+
+
 app = FastAPI(
     title="AI News Aggregator API",
     docs_url=None if settings.APP_ENV == "production" else "/docs",
     redoc_url=None if settings.APP_ENV == "production" else "/redoc",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -183,21 +197,41 @@ class TopicCreateRequest(BaseModel):
 
 
 @app.post("/discovery/search")
-async def discovery_search(payload: SearchRequest):
+async def discovery_search(payload: SearchRequest, background_tasks: BackgroundTasks):
     """
-    Пользователь вводит запрос -> запускается полный цикл discovery по нему
-    (поисковые источники ищут именно по этому query, фиды просто добавляют
-    последние новости) -> результат привязывается к топику с этим query
-    (повторный поиск по той же теме копит статьи в один и тот же пул).
+    Пользователь вводит запрос -> сразу получает task_id, а сам цикл discovery
+    (поиск -> скачивание -> embeddings -> Qdrant -> кластеризация -> саммаризация)
+    уходит в фон. Статус и результат — через GET /discovery/search/{task_id}.
 
-    Синхронный вызов: запрос держится, пока не пройдёт весь пайплайн
-    (discovery -> скачивание -> embeddings -> Qdrant). Хотелось бы вынести как фоновый процесс и чисто poll результата делать
+    Поисковые источники ищут именно по этому query, фиды просто добавляют
+    последние новости; результат привязывается к топику с этим query
+    (повторный поиск по той же теме копит статьи в один и тот же пул).
     """
     if not payload.query.strip():
         raise HTTPException(status_code=400, detail="query не может быть пустым")
 
-    result = await run_search(query=payload.query, limit=payload.limit)
-    return result
+    task_id = task_store.create()
+    background_tasks.add_task(_run_discovery_search_task, task_id, payload.query, payload.limit)
+    return {"task_id": task_id, "status": "started"}
+
+
+async def _run_discovery_search_task(task_id: str, query: str, limit: int) -> None:
+    task_store.set_running(task_id)
+    try:
+        result = await run_search(query=query, limit=limit)
+        task_store.set_done(task_id, result)
+    except Exception as e:
+        logger.error(f"discovery/search task {task_id} failed: {e}")
+        task_store.set_failed(task_id, e)
+
+
+@app.get("/discovery/search/{task_id}")
+async def get_discovery_search_status(task_id: str):
+    """Статус и (когда готов) результат фоновой задачи, запущенной POST /discovery/search."""
+    task = task_store.get(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"task_id": task_id, **task}
 
 
 @app.post("/topics", response_model=TopicResponse)

@@ -1,14 +1,98 @@
+# Git
 .git
 .gitignore
+
+# Python
 .venv
 __pycache__
 *.py[cod]
 .pytest_cache
 .ruff_cache
 .tmp
+
+# Environment
 .env
+.env.*
+!.env.example
+
+# Logs & Data
 logs
 postgres_data
 *.log
 *.db
 *.sqlite*
+*.sqlite3
+
+# Docker
+.dockerignore
+Dockerfile
+docker-compose*.yml
+.docker/
+
+# Node.js / OpenCode (ЭТО ГЛАВНОЕ!)
+node_modules/
+.opencode/
+.npm/
+.npmrc
+package-lock.json
+yarn.lock
+pnpm-lock.yaml
+package.json
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+dist/
+build/
+*.egg-info/
+*.egg
+*.whl
+*.pyc
+*.pyo
+*.pyd
+*.so
+*.dll
+*.dylib
+
+# Testing
+.coverage
+htmlcov/
+.tox/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Temporary files
+*.tmp
+*.temp
+/tmp
+/temp
+*.bak
+*.backup
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Compressed files
+*.zip
+*.tar.gz
+*.tgz
+*.rar
+*.7z
+*.gz
+
+# Docker volumes
+postgres_data/
+redis_data/
+qdrant_data/
+huggingface_cache/
+opencode_data/
