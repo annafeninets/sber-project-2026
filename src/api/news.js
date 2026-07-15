@@ -1,19 +1,62 @@
 import { http } from './http'
 
-export function list({ topic, page = 1, pageSize = 20 }) {
-  return http
-    .get('/news', { params: { topic, page, pageSize } })
-    .then((r) => r.data)
+const READ_KEY = 'news_read_articles'
+
+function readIds() {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(READ_KEY) || '[]').map(String))
+  } catch (_) {
+    return new Set()
+  }
+}
+
+function writeReadIds(ids) {
+  localStorage.setItem(READ_KEY, JSON.stringify([...ids]))
+}
+
+function normalize(article, topic = null) {
+  const content = article.content || article.summary || ''
+  const paragraphs = content.split(/\n+/).map((value) => value.trim()).filter(Boolean)
+  return {
+    id: String(article.id),
+    title: article.title,
+    summary: article.summary || content.slice(0, 260) || 'Краткое описание пока недоступно.',
+    body: paragraphs.length ? paragraphs : [article.title],
+    source: article.source,
+    sourceUrl: article.url,
+    publishedAt: article.published_date || article.created_at,
+    coverUrl: null,
+    topic,
+    read: readIds().has(String(article.id)),
+  }
+}
+
+export async function list({ topic, page = 1, pageSize = 20 }) {
+  const limit = page * pageSize
+  const response = await http.get(`/topics/${topic}/articles`, { params: { limit } })
+  const start = (page - 1) * pageSize
+  const pageItems = response.data.articles.slice(start, start + pageSize)
+  return {
+    items: pageItems.map((article) => normalize(article, { id: String(topic), name: '' })),
+    page,
+    hasMore: response.data.articles.length === limit,
+  }
 }
 
 export function get(id) {
-  return http.get(`/news/${id}`).then((r) => r.data)
+  return http.get(`/articles/${id}`).then((r) => normalize(r.data))
 }
 
 export function markRead(id) {
-  return http.post(`/news/${id}/read`).then((r) => r.data)
+  const ids = readIds()
+  ids.add(String(id))
+  writeReadIds(ids)
+  return Promise.resolve({ read: true })
 }
 
 export function unmarkRead(id) {
-  return http.delete(`/news/${id}/read`).then((r) => r.data)
+  const ids = readIds()
+  ids.delete(String(id))
+  writeReadIds(ids)
+  return Promise.resolve({ read: false })
 }

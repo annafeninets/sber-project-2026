@@ -12,8 +12,12 @@ export default defineConfig(({ mode }) => {
         ? undefined
         : {
             '/api': {
-              target: 'http://localhost:3000',
+              target: env.BACKEND_URL || 'http://localhost:8000',
               changeOrigin: true,
+              rewrite: (path) => path.replace(/^\/api/, ''),
+              headers: env.BACKEND_API_KEY
+                ? { 'X-API-Key': env.BACKEND_API_KEY }
+                : undefined,
             },
           },
     },
