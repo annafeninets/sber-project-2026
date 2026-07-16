@@ -59,12 +59,11 @@ async def require_api_key(request: Request, call_next):
 async def get_articles(
     limit: int = 50,
     source: str | None = None,
-    language: str | None = "ru",
     db=Depends(get_db),
 ):
-    """Последние статьи с возможностью фильтрации по источнику и языку"""
+    """Последние русскоязычные статьи с возможностью фильтрации по источнику."""
     repo = ArticleRepository(db)
-    articles = repo.get_recent(limit=limit, source=source, language=language)
+    articles = repo.get_recent(limit=limit, source=source, language="ru")
     return {"total": len(articles), "articles": articles}
 
 
@@ -84,6 +83,9 @@ async def get_stories(limit: int = 20, db=Depends(get_db)):
 
     result = []
     for s in stories:
+        russian_articles = [article for article in s.articles if article.language == "ru"]
+        if not russian_articles:
+            continue
         result.append(
             {
                 "id": s.id,
@@ -92,8 +94,11 @@ async def get_stories(limit: int = 20, db=Depends(get_db)):
                 "topic": s.topic,
                 "cluster_id": s.cluster_id,
                 "created_at": s.created_at,
-                "size": len(s.articles),
-                "articles": [{"id": a.id, "title": a.title, "url": a.url, "source": a.source} for a in s.articles],
+                "size": len(russian_articles),
+                "articles": [
+                    {"id": a.id, "title": a.title, "url": a.url, "source": a.source}
+                    for a in russian_articles
+                ],
             }
         )
 
@@ -127,6 +132,9 @@ async def semantic_search(
         payload = hit.get("payload", {}) or {}
         article_id = payload.get("article_id")
         article = repo.get_by_id(article_id) if article_id else None
+        language = article.language if article else payload.get("language")
+        if language != "ru":
+            continue
 
         results.append(
             {
@@ -135,7 +143,7 @@ async def semantic_search(
                 "title": article.title if article else payload.get("title"),
                 "url": article.url if article else payload.get("url"),
                 "source": article.source if article else payload.get("source"),
-                "language": article.language if article else payload.get("language"),
+                "language": language,
                 "content_preview": (article.content[:500] if article and article.content else None),
                 "published_date": article.published_date if article else None,
             }
@@ -219,9 +227,8 @@ async def create_topic(payload: TopicCreateRequest, db=Depends(get_db)):
     """
     repo = TopicRepository(db)
     topic = repo.get_or_create(query=payload.query, label=payload.label, is_system=payload.is_system)
-    if payload.language:
-        topic.language = payload.language
-        repo.commit()
+    topic.language = "ru"
+    repo.commit()
     return topic
 
 

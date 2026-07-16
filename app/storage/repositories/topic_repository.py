@@ -25,7 +25,7 @@ class TopicRepository(BaseRepository):
         if existing:
             return existing
 
-        topic = Topic(query=query, label=label or query, is_system=is_system, is_active=True)
+        topic = Topic(query=query, label=label or query, language="ru", is_system=is_system, is_active=True)
         self.db.add(topic)
         self.commit()
         self.db.refresh(topic)
