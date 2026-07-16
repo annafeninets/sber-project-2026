@@ -38,7 +38,7 @@ async function waitForNews({ startCollection = false } = {}) {
   waitingForNews.value = true
   try {
     if (startCollection) await topics.collect(topicId.value)
-    for (let attempt = 0; attempt < 24 && !pollingCancelled; attempt += 1) {
+    for (let attempt = 0; attempt < 60 && !pollingCancelled; attempt += 1) {
       if (attempt > 0) await delay(5000)
       if (pollingCancelled) break
       const refreshed = await news.refreshFeed(topicId.value)
@@ -81,7 +81,7 @@ onBeforeUnmount(() => {
 
       <NEmpty
         v-if="!feed.error && feed.items.length === 0"
-        :description="waitingForNews ? 'Собираем новости по теме…' : 'По теме пока ничего не найдено'"
+        :description="waitingForNews ? 'Собираем и переводим новости…' : 'По теме пока ничего не найдено'"
       >
         <template #extra>
           <NSpin v-if="waitingForNews" size="small" />
