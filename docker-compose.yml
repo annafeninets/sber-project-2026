@@ -1,4 +1,4 @@
-name: ai-news-aggregator
+name: ${COMPOSE_PROJECT_NAME:-ai-news-aggregator}
 
 x-app-environment: &app-environment
   APP_ENV: ${APP_ENV:-production}
