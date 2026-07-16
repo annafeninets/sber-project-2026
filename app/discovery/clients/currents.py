@@ -12,6 +12,7 @@ class CurrentsAPIService:
 
     def __init__(self):
         self.api_key = settings.CURRENTS_API_KEY
+        self.language = "ru"
 
     async def fetch(self, query: str | None = None, limit: int = 30) -> list[dict]:
         # query игнорируется: /v1/latest-news отдаёт общий фид, а не поиск
@@ -23,6 +24,7 @@ class CurrentsAPIService:
                     "https://api.currentsapi.services/v1/latest-news",
                     params={
                         "apiKey": self.api_key,
+                        "language": self.language,
                         "page_size": min(limit, 20),
                     },
                 )

@@ -23,23 +23,17 @@ RUN apt-get update \
 WORKDIR /app
 
 COPY pyproject.toml poetry.lock ./
-RUN poetry config requests.max-retries 5 \
-    && for attempt in 1 2 3; do \
-        poetry install --only main --no-root && break; \
-        if [ "$attempt" = 3 ]; then exit 1; fi; \
-        sleep 5; \
-    done \
+RUN poetry install --only main --no-root \
     && python -c "import fastapi, pydantic, torch"
 
 COPY . .
 
 RUN useradd --create-home --uid 10001 app \
     && mkdir -p /app/.tmp /home/app/.cache/huggingface /home/app/.local/share/opencode \
-    && chmod +x /app/scripts/start-api.sh \
     && chown -R app:app /app /home/app
 
 USER app
 
 EXPOSE 8000
 
-CMD ["/app/scripts/start-api.sh"]
+CMD ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]

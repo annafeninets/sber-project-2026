@@ -6,8 +6,6 @@ import subprocess
 import uuid
 from datetime import UTC, datetime
 from pathlib import Path
-from urllib.error import HTTPError, URLError
-from urllib.request import Request, urlopen
 
 from app.config.settings import settings
 from app.schemas import Article, SummarizeNewsRequest
@@ -23,7 +21,6 @@ SKILL_NAME = "news-event-summary"
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROJECT_SKILL_DIR = PROJECT_ROOT / ".opencode" / "skills" / SKILL_NAME
 PROJECT_TMP_DIR = PROJECT_ROOT / ".tmp"
-OPENCODE_GO_MESSAGES_URL = "https://opencode.ai/zen/go/v1/messages"
 
 
 class OpenCodeError(RuntimeError):
@@ -119,9 +116,6 @@ def _load_skill() -> str:
 
 
 def _run_opencode(temp_dir: Path, prompt: str) -> subprocess.CompletedProcess[str]:
-    if settings.OPENCODE_MODEL.startswith("opencode-go/"):
-        return _run_opencode_go(temp_dir, prompt)
-
     try:
         opencode_command = _find_opencode_command()
         env = os.environ.copy()
@@ -165,73 +159,6 @@ def _run_opencode(temp_dir: Path, prompt: str) -> subprocess.CompletedProcess[st
             message = f"{message}: {stderr[-1000:]}"
         raise OpenCodeError(message, stderr=stderr)
     return result
-
-
-def _run_opencode_go(temp_dir: Path, prompt: str) -> subprocess.CompletedProcess[str]:
-    """Call the configured OpenCode Go model directly when the CLI transport stalls in Docker."""
-    model = settings.OPENCODE_MODEL.removeprefix("opencode-go/")
-    api_key = _load_opencode_go_key()
-    context_parts = [prompt]
-    for filename in ("TASK.md", "input_news.json", "TRANSLATE.md", "translation_input.json"):
-        path = temp_dir / filename
-        if path.is_file():
-            context_parts.append(f"\n--- {filename} ---\n{path.read_text(encoding='utf-8')}")
-
-    max_tokens = 6000 if (temp_dir / "translation_input.json").is_file() else 12000
-    body = json.dumps(
-        {
-            "model": model,
-            "max_tokens": max_tokens,
-            "messages": [{"role": "user", "content": "\n".join(context_parts)}],
-        },
-        ensure_ascii=False,
-    ).encode("utf-8")
-    request = Request(
-        OPENCODE_GO_MESSAGES_URL,
-        data=body,
-        method="POST",
-        headers={
-            "x-api-key": api_key,
-            "anthropic-version": "2023-06-01",
-            "content-type": "application/json",
-            "user-agent": "opencode/1.17.18",
-        },
-    )
-
-    try:
-        with urlopen(request, timeout=settings.OPENCODE_TIMEOUT_SECONDS) as response:
-            payload = json.load(response)
-    except HTTPError as exc:
-        detail = exc.read(500).decode("utf-8", errors="replace")
-        raise OpenCodeError(f"OpenCode Go failed with HTTP {exc.code}: {detail}") from exc
-    except TimeoutError as exc:
-        raise OpenCodeTimeoutError("OpenCode Go timed out") from exc
-    except (OSError, URLError, json.JSONDecodeError) as exc:
-        raise OpenCodeError(f"OpenCode Go request failed: {exc}") from exc
-
-    content = payload.get("content") if isinstance(payload, dict) else None
-    text_blocks = [
-        str(block.get("text"))
-        for block in content or []
-        if isinstance(block, dict) and block.get("type") == "text" and block.get("text")
-    ]
-    output = "\n".join(text_blocks).strip()
-    if not output:
-        raise OpenCodeInvalidOutputError("OpenCode Go returned no text content")
-    return subprocess.CompletedProcess(["opencode-go", model], 0, stdout=output, stderr="")
-
-
-def _load_opencode_go_key() -> str:
-    data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
-    auth_path = data_home / "opencode" / "auth.json"
-    try:
-        auth = json.loads(auth_path.read_text(encoding="utf-8"))
-        key = auth.get("opencode-go", {}).get("key")
-    except (OSError, json.JSONDecodeError) as exc:
-        raise OpenCodeError(f"Could not read OpenCode Go credentials from {auth_path}") from exc
-    if not isinstance(key, str) or not key.strip():
-        raise OpenCodeError("OpenCode Go credentials are not configured")
-    return key.strip()
 
 
 def _find_opencode_command() -> str:

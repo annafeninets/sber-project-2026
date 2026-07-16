@@ -25,7 +25,7 @@ class TopicRepository(BaseRepository):
         if existing:
             return existing
 
-        topic = Topic(query=query, label=label or query, language="ru", is_system=is_system, is_active=True)
+        topic = Topic(query=query, label=label or query, is_system=is_system, is_active=True)
         self.db.add(topic)
         self.commit()
         self.db.refresh(topic)
@@ -76,5 +76,4 @@ class TopicRepository(BaseRepository):
         topic = self.get_by_id(topic_id)
         if not topic:
             return []
-        russian_articles = [article for article in topic.articles if article.language == "ru"]
-        return sorted(russian_articles, key=lambda a: a.created_at, reverse=True)[:limit]
+        return sorted(topic.articles, key=lambda a: a.created_at, reverse=True)[:limit]

@@ -9,6 +9,7 @@ from app.discovery.clients.searchapi import searchapi
 from app.discovery.clients.serper import serper
 from app.discovery.clients.tavily import tavily
 from app.discovery.clients.thenewsapi import thenewsapi
+from app.storage.redis import redis_client
 
 SOURCE_TIMEOUT_SECONDS = 30
 
@@ -68,9 +69,10 @@ class DiscoveryService:
                 url = article.get("url")
                 if url and url not in seen_urls:
                     seen_urls.add(url)
-                    all_articles.append(article)
-                    added += 1
-            logger.info(f"Source {source_name} contributed {added} unique articles (total fetched: {len(articles)})")
+                    if not redis_client.is_url_processed(url):
+                        all_articles.append(article)
+                        added += 1
+            logger.info(f"Source {source_name} contributed {added} new articles (total fetched: {len(articles)})")
 
         logger.info(f"Total unique articles discovered: {len(all_articles)}")
         return all_articles[:limit]

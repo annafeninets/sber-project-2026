@@ -1,6 +1,4 @@
 import asyncio
-import html
-import re
 from datetime import datetime
 
 from app.config.logging import logger
@@ -12,13 +10,11 @@ from app.ingestion.language import detect_language
 from app.storage.postgres import get_db
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
-from app.translation import TRANSLATION_BATCH_SIZE, TRANSLATION_CONCURRENCY, translate_articles_to_russian
 
 
 async def process_articles(articles: list[dict]) -> list[dict]:
     """Full ingestion pipeline with duplicate protection"""
     processed = []
-    extracted_articles = []
 
     for raw in articles:
         url = raw.get("url")
@@ -33,50 +29,19 @@ async def process_articles(articles: list[dict]) -> list[dict]:
             continue
 
         # Скачиваем
-        download_attempts = 1 if raw.get("summary") or raw.get("description") else 3
-        page_html = await asyncio.to_thread(downloader.download, url, max_retries=download_attempts)
+        html = await asyncio.to_thread(downloader.download, url)
+        if not html:
+            continue
 
         # Извлекаем
-        extracted = await asyncio.to_thread(extract_content, page_html, url) if page_html else None
+        extracted = await asyncio.to_thread(extract_content, html, url)
         if not extracted or not extracted.get("text"):
-            extracted = _fallback_from_feed(raw, url)
-        if not extracted:
             continue
 
         # Язык
-        language_sample = f"{extracted.get('title', '')}. {extracted['text']}"
-        detected_lang = detect_language(language_sample)
-        extracted["original_language"] = detected_lang
-        extracted["language"] = detected_lang
-        extracted_articles.append(extracted)
-
-    ready_to_save = [article for article in extracted_articles if article["language"] == "ru"]
-    foreign_articles = [article for article in extracted_articles if article["language"] != "ru"]
-    translation_semaphore = asyncio.Semaphore(TRANSLATION_CONCURRENCY)
-
-    async def translate_batch(batch: list[dict]) -> list[dict]:
-        async with translation_semaphore:
-            try:
-                logger.info(f"Translating {len(batch)} articles to Russian via OpenCode")
-                return await asyncio.to_thread(translate_articles_to_russian, batch)
-            except Exception as exc:
-                logger.exception(f"Could not translate article batch; foreign text will not be published: {exc}")
-                return []
-
-    translation_batches = [
-        foreign_articles[offset : offset + TRANSLATION_BATCH_SIZE]
-        for offset in range(0, len(foreign_articles), TRANSLATION_BATCH_SIZE)
-    ]
-    if translation_batches:
-        translated_batches = await asyncio.gather(*(translate_batch(batch) for batch in translation_batches))
-        for translated_batch in translated_batches:
-            ready_to_save.extend(translated_batch)
-
-    for article in ready_to_save:
-        article["language"] = "ru"
-
-    for extracted in ready_to_save:
-        url = extracted["url"]
+        detected_lang = detect_language(extracted["text"])
+        if detected_lang != "unknown":
+            extracted["language"] = detected_lang
 
         # Hash
         content_hash = generate_content_hash(extracted["text"])
@@ -107,9 +72,7 @@ async def process_articles(articles: list[dict]) -> list[dict]:
                     url=extracted["url"],
                     title=title,
                     content=extracted.get("text"),
-                    summary=_build_summary(extracted.get("text"), title),
-                    language="ru",
-                    original_language=extracted.get("original_language") or "unknown",
+                    language=extracted.get("language"),
                     authors=extracted.get("authors", []),
                     published_date=_parse_datetime(extracted.get("published_date")),
                     source=source,
@@ -132,38 +95,6 @@ async def process_articles(articles: list[dict]) -> list[dict]:
 
     logger.info(f"Ingestion completed. Saved {len(processed)} new articles.")
     return processed
-
-
-def _fallback_from_feed(raw: dict, url: str) -> dict | None:
-    title = str(raw.get("title") or "").strip()
-    summary = str(raw.get("summary") or raw.get("description") or "")
-    text = html.unescape(re.sub(r"<[^>]+>", " ", summary))
-    text = " ".join(text.split())
-    if text.endswith(("...", "…")):
-        text = title
-    if not text:
-        text = title
-    if not title or not text:
-        return None
-    logger.info(f"Using RSS metadata fallback for {url}")
-    return {
-        "url": url,
-        "title": title,
-        "text": text,
-        "source": raw.get("source"),
-        "published_date": raw.get("published_date"),
-        "authors": [],
-    }
-
-
-def _build_summary(text: str | None, title: str) -> str:
-    normalized = " ".join((text or "").split())
-    if not normalized or normalized == title:
-        return title
-    complete_sentences = re.findall(r"[^.!?]+[.!?]+(?:[\"»)]*)", normalized)
-    if not complete_sentences:
-        return title
-    return " ".join(sentence.strip() for sentence in complete_sentences[:2])
 
 
 def _parse_datetime(value) -> datetime | None:

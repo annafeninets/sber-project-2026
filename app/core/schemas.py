@@ -9,7 +9,6 @@ class ArticleBase(BaseModel):
     content: str | None = None
     summary: str | None = None
     language: str | None = None
-    original_language: str | None = None
     authors: list[str] | None = None
     published_date: datetime | None = None
     source: str | None = None

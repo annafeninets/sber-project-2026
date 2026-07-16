@@ -34,7 +34,7 @@ class Downloader:
                 if attempt < max_retries - 1:
                     time.sleep(1 * (attempt + 1))
                 continue
-        logger.warning(f"Failed to download {url} after {max_retries} attempts")
+        logger.error(f"Failed to download {url} after {max_retries} attempts")
         return None
 
 
