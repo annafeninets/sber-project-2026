@@ -17,6 +17,7 @@ class Article(Base):
     content: Mapped[str | None] = mapped_column(Text, nullable=True)
     summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     language: Mapped[str | None] = mapped_column(String(10), nullable=True)
+    original_language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     authors: Mapped[list | None] = mapped_column(JSON, nullable=True)
     published_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     source: Mapped[str | None] = mapped_column(String(200), nullable=True)
