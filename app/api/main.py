@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 
 from app.api.deps import get_db
+from app.config.logging import logger
 from app.config.settings import settings
 from app.core.schemas import ArticleResponse, TopicResponse, UserCreate, UserResponse
 from app.opencode_runner import (
@@ -32,6 +33,8 @@ app = FastAPI(
     docs_url=None if settings.APP_ENV == "production" else "/docs",
     redoc_url=None if settings.APP_ENV == "production" else "/redoc",
 )
+
+running_topic_ids: set[int] = set()
 
 app.add_middleware(
     CORSMiddleware,
@@ -260,13 +263,26 @@ async def delete_topic(topic_id: int, db=Depends(get_db)):
     return {"deleted": topic_id}
 
 
-@app.post("/topics/{topic_id}/run")
-async def run_topic_now(topic_id: int, limit: int = 80):
-    """Запустить discovery по конкретному топику прямо сейчас (синхронно)."""
+async def _run_topic_in_background(topic_id: int, limit: int) -> None:
     try:
-        return await run_topic(topic_id=topic_id, limit=limit)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
+        await run_topic(topic_id=topic_id, limit=limit)
+    except Exception:
+        logger.exception(f"Background discovery failed for topic {topic_id}")
+    finally:
+        running_topic_ids.discard(topic_id)
+
+
+@app.post("/topics/{topic_id}/run", status_code=202)
+async def run_topic_now(topic_id: int, background_tasks: BackgroundTasks, limit: int = 20, db=Depends(get_db)):
+    """Поставить discovery по топику в фоновую очередь и сразу вернуть управление клиенту."""
+    if not TopicRepository(db).get_by_id(topic_id):
+        raise HTTPException(status_code=404, detail="Topic not found")
+    if topic_id in running_topic_ids:
+        return {"topic_id": topic_id, "status": "already_running"}
+
+    running_topic_ids.add(topic_id)
+    background_tasks.add_task(_run_topic_in_background, topic_id, limit)
+    return {"topic_id": topic_id, "status": "started"}
 
 
 @app.post("/discovery/run-topics")

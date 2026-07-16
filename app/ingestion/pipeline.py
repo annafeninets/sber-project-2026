@@ -1,4 +1,6 @@
 import asyncio
+import html
+import re
 from datetime import datetime
 
 from app.config.logging import logger
@@ -29,13 +31,13 @@ async def process_articles(articles: list[dict]) -> list[dict]:
             continue
 
         # Скачиваем
-        html = await asyncio.to_thread(downloader.download, url)
-        if not html:
-            continue
+        page_html = await asyncio.to_thread(downloader.download, url)
 
         # Извлекаем
-        extracted = await asyncio.to_thread(extract_content, html, url)
+        extracted = await asyncio.to_thread(extract_content, page_html, url) if page_html else None
         if not extracted or not extracted.get("text"):
+            extracted = _fallback_from_feed(raw, url)
+        if not extracted:
             continue
 
         # Язык
@@ -95,6 +97,26 @@ async def process_articles(articles: list[dict]) -> list[dict]:
 
     logger.info(f"Ingestion completed. Saved {len(processed)} new articles.")
     return processed
+
+
+def _fallback_from_feed(raw: dict, url: str) -> dict | None:
+    title = str(raw.get("title") or "").strip()
+    summary = str(raw.get("summary") or raw.get("description") or "")
+    text = html.unescape(re.sub(r"<[^>]+>", " ", summary))
+    text = " ".join(text.split())
+    if not text:
+        text = title
+    if not title or not text:
+        return None
+    logger.info(f"Using RSS metadata fallback for {url}")
+    return {
+        "url": url,
+        "title": title,
+        "text": text,
+        "source": raw.get("source"),
+        "published_date": raw.get("published_date"),
+        "authors": [],
+    }
 
 
 def _parse_datetime(value) -> datetime | None:
