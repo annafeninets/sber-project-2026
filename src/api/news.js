@@ -14,13 +14,21 @@ function writeReadIds(ids) {
   localStorage.setItem(READ_KEY, JSON.stringify([...ids]))
 }
 
+function completeSummary(article, content) {
+  if (article.summary) return article.summary
+  const normalized = content.replace(/\s+/g, ' ').trim()
+  if (!normalized || normalized.endsWith('...') || normalized.endsWith('…')) return article.title
+  const sentences = normalized.match(/[^.!?]+[.!?]+(?:["»)]*)/g)
+  return sentences?.slice(0, 2).map((sentence) => sentence.trim()).join(' ') || article.title
+}
+
 function normalize(article, topic = null) {
   const content = article.content || article.summary || ''
   const paragraphs = content.split(/\n+/).map((value) => value.trim()).filter(Boolean)
   return {
     id: String(article.id),
     title: article.title,
-    summary: article.summary || content.slice(0, 260) || 'Краткое описание пока недоступно.',
+    summary: completeSummary(article, content),
     body: paragraphs.length ? paragraphs : [article.title],
     source: article.source,
     sourceUrl: article.url,

@@ -29,6 +29,15 @@ function formatDate(iso) {
         <span style="font-size: 12px; color: var(--text-color-3);">{{ formatDate(news.publishedAt) }}</span>
         <span v-if="news.source" style="font-size: 12px; color: var(--text-color-3);">{{ news.source }}</span>
       </NSpace>
+      <a
+        :href="news.sourceUrl"
+        target="_blank"
+        rel="noopener noreferrer"
+        style="width: fit-content;"
+        @click.stop
+      >
+        Открыть оригинал ↗
+      </a>
     </NSpace>
   </NCard>
 </template>

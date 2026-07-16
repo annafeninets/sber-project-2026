@@ -91,6 +91,15 @@ function formatDate(iso) {
 
       <NSpace>
         <NButton
+          tag="a"
+          type="primary"
+          :href="news.currentNews.sourceUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Открыть оригинал ↗
+        </NButton>
+        <NButton
           size="small"
           :type="news.currentNews.read ? 'warning' : 'success'"
           @click="toggle(newsId)"
