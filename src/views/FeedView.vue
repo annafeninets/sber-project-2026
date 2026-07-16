@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, computed, watch } from 'vue'
+import { onBeforeUnmount, onMounted, computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { NSpace, NEmpty, NButton, NSpin, useMessage } from 'naive-ui'
 import AppLayout from '../components/AppLayout.vue'
@@ -18,6 +18,12 @@ const topicId = computed(() => route.params.topicId)
 const feed = computed(() => news.feedsByTopic[topicId.value] || { items: [], hasMore: true, loading: false, error: false })
 
 const currentTopic = computed(() => topics.allTopics.find((t) => t.id === topicId.value))
+const waitingForNews = ref(false)
+let pollingCancelled = false
+
+function delay(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds))
+}
 
 async function loadMore() {
   try {
@@ -27,15 +33,41 @@ async function loadMore() {
   }
 }
 
+async function waitForNews({ startCollection = false } = {}) {
+  if (waitingForNews.value) return
+  waitingForNews.value = true
+  try {
+    if (startCollection) await topics.collect(topicId.value)
+    for (let attempt = 0; attempt < 24 && !pollingCancelled; attempt += 1) {
+      if (attempt > 0) await delay(5000)
+      if (pollingCancelled) break
+      const refreshed = await news.refreshFeed(topicId.value)
+      if (refreshed.items.length > 0) break
+    }
+  } catch (e) {
+    message.error('Не удалось запустить сбор новостей')
+  } finally {
+    waitingForNews.value = false
+  }
+}
+
 onMounted(async () => {
   if (topics.allTopics.length === 0) {
     try { await topics.load() } catch (_) {}
   }
   await loadMore()
+  if (feed.value.items.length === 0) await waitForNews()
 })
 
 watch(topicId, async () => {
-  if (!feed.value.items.length) await loadMore()
+  if (!feed.value.items.length) {
+    await loadMore()
+    if (feed.value.items.length === 0) await waitForNews()
+  }
+})
+
+onBeforeUnmount(() => {
+  pollingCancelled = true
 })
 </script>
 
@@ -47,7 +79,15 @@ watch(topicId, async () => {
         <h2 style="margin: 8px 0 0;">{{ currentTopic?.name || 'Лента' }}</h2>
       </div>
 
-      <NEmpty v-if="!feed.loading && !feed.error && feed.items.length === 0 && !feed.hasMore" description="Новостей нет" />
+      <NEmpty
+        v-if="!feed.error && feed.items.length === 0"
+        :description="waitingForNews ? 'Собираем новости по теме…' : 'По теме пока ничего не найдено'"
+      >
+        <template #extra>
+          <NSpin v-if="waitingForNews" size="small" />
+          <NButton v-else @click="waitForNews({ startCollection: true })">Искать новости</NButton>
+        </template>
+      </NEmpty>
 
       <NSpace vertical v-else>
         <NewsCard v-for="item in feed.items" :key="item.id" :news="item" />

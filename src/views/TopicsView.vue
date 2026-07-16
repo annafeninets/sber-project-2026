@@ -44,9 +44,10 @@ async function createTag() {
   }
   creating.value = true
   try {
-    await topics.createCustom(name)
+    const topic = await topics.createCustom(name)
     newTagName.value = ''
-    message.success('Тема добавлена')
+    message.success('Тема добавлена, новости собираются')
+    router.push(`/topics/${topic.id}`)
   } catch (e) {
     const msg = e.response?.data?.error?.message || 'Не удалось создать тему'
     message.error(msg)

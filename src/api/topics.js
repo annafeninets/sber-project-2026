@@ -36,7 +36,12 @@ export async function create(payload) {
     is_system: false,
   })
   await http.post(`/users/${userId}/topics/${response.data.id}`)
-  return normalize(response.data, true)
+  const collection = await run(response.data.id)
+  return { ...normalize(response.data, true), collectionStatus: collection.status }
+}
+
+export function run(id) {
+  return http.post(`/topics/${id}/run`, null, { params: { limit: 20 } }).then((r) => r.data)
 }
 
 export function remove(id) {

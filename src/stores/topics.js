@@ -44,6 +44,9 @@ export const useTopicsStore = defineStore('topics', {
       this.userTopics.push(topic)
       return topic
     },
+    async collect(id) {
+      return topicsApi.run(id)
+    },
     async deleteCustom(id) {
       await topicsApi.remove(id)
       this.userTopics = this.userTopics.filter((t) => t.id !== id)

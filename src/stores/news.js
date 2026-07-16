@@ -39,6 +39,18 @@ export const useNewsStore = defineStore('news', {
         feed.loading = false
       }
     },
+    async refreshFeed(topicId) {
+      this.feedsByTopic[topicId] = {
+        items: [],
+        page: 0,
+        pageSize: 20,
+        hasMore: true,
+        loading: false,
+        error: false,
+      }
+      await this.loadFeed(topicId, 1)
+      return this.feedsByTopic[topicId]
+    },
     async loadNews(newsId) {
       this.currentLoading = true
       try {
