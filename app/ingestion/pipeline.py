@@ -31,7 +31,8 @@ async def process_articles(articles: list[dict]) -> list[dict]:
             continue
 
         # Скачиваем
-        page_html = await asyncio.to_thread(downloader.download, url)
+        download_attempts = 1 if raw.get("summary") or raw.get("description") else 3
+        page_html = await asyncio.to_thread(downloader.download, url, max_retries=download_attempts)
 
         # Извлекаем
         extracted = await asyncio.to_thread(extract_content, page_html, url) if page_html else None
