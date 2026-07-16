@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app import pipeline
+from app.ingestion import pipeline as ingestion_pipeline
 from app.ingestion.pipeline import _build_summary, _fallback_from_feed
 
 
@@ -39,6 +40,73 @@ def test_summary_contains_only_complete_sentences() -> None:
     )
 
     assert summary == "Первое полное предложение. Второе полное предложение!"
+
+
+@pytest.mark.asyncio
+async def test_ingestion_translates_foreign_article_before_saving(monkeypatch) -> None:
+    saved = []
+    cached_urls = []
+
+    class FakeDb:
+        def add(self, article):
+            saved.append(article)
+
+        def refresh(self, article):
+            article.id = 42
+
+        def rollback(self):
+            pass
+
+    class FakeRepository:
+        def __init__(self, db):
+            pass
+
+        def get_by_url(self, url):
+            return None
+
+        def get_by_hash(self, content_hash):
+            return None
+
+        def commit(self):
+            pass
+
+    def fake_translate(articles):
+        assert articles[0]["original_language"] == "fr"
+        return [
+            {
+                **articles[0],
+                "title": "Переведённый заголовок",
+                "text": "Первое полное предложение. Второе полное предложение.",
+                "language": "ru",
+            }
+        ]
+
+    monkeypatch.setattr(ingestion_pipeline.redis_client, "is_url_processed", lambda url: False)
+    monkeypatch.setattr(ingestion_pipeline.redis_client, "cache_url", cached_urls.append)
+    monkeypatch.setattr(ingestion_pipeline.downloader, "download", lambda url, max_retries: "<html></html>")
+    monkeypatch.setattr(
+        ingestion_pipeline,
+        "extract_content",
+        lambda page_html, url: {
+            "url": url,
+            "title": "Titre français",
+            "text": "Texte français complet.",
+            "source": "Exemple",
+            "authors": [],
+        },
+    )
+    monkeypatch.setattr(ingestion_pipeline, "detect_language", lambda value: "fr")
+    monkeypatch.setattr(ingestion_pipeline, "translate_articles_to_russian", fake_translate)
+    monkeypatch.setattr(ingestion_pipeline, "ArticleRepository", FakeRepository)
+    monkeypatch.setattr(ingestion_pipeline, "get_db", lambda: nullcontext(FakeDb()))
+
+    result = await ingestion_pipeline.process_articles([{"url": "https://example.fr/news"}])
+
+    assert result[0]["id"] == 42
+    assert saved[0].language == "ru"
+    assert saved[0].original_language == "fr"
+    assert saved[0].summary == "Первое полное предложение. Второе полное предложение."
+    assert cached_urls == ["https://example.fr/news"]
 
 
 @pytest.mark.asyncio

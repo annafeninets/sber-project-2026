@@ -1,15 +1,17 @@
 # AI News Aggregator Backend
 
-FastAPI-сервис собирает новости из RSS и подключаемых поисковых API, извлекает текст, сохраняет статьи в PostgreSQL, строит embeddings в Qdrant, группирует материалы в события и формирует русские дайджесты через OpenCode.
+FastAPI-сервис собирает новости на разных языках из RSS и подключаемых поисковых API, переводит материалы на русский через настроенную модель OpenCode, сохраняет статьи в PostgreSQL, строит embeddings в Qdrant, группирует материалы в события и формирует русские дайджесты.
 
 ## Архитектура
 
 ```text
-Discovery -> ingestion/dedup -> BAAI/bge-m3 -> Qdrant -> DBSCAN/stories
-                                      |                    |
-                                   Redis              PostgreSQL
-                                                            |
-                                              OpenCode + project skill
+Multilingual discovery -> extract -> OpenCode translation -> dedup -> BAAI/bge-m3
+                                      |                                |
+                                   Redis                            Qdrant
+                                                                       |
+                                                       DBSCAN/stories -> PostgreSQL
+                                                                       |
+                                                         OpenCode + project skill
 ```
 
 Сервисы production-compose:
@@ -47,6 +49,10 @@ curl http://127.0.0.1:8080/backend-health
 - `OPENCODE_MODEL` — модель в формате `provider/model`;
 - `OPENCODE_TIMEOUT_SECONDS`, `OPENCODE_MAX_ATTEMPTS` — timeout и число попыток;
 - ключи discovery-провайдеров опциональны; без них остаются RSS-источники.
+
+Для OpenCode Go ключ добавляется в persistent volume контейнера стандартной командой `opencode auth login -p opencode-go -m 'API Key'`. Модель `opencode-go/qwen3.7-plus` вызывается через официальный Go endpoint: это обходит зависание CLI-транспорта в Docker, но использует те же сохранённые credentials и выбранную модель.
+
+Discovery запрашивает несколько локалей Bing News и принимает материалы на разных языках. Нерусская статья перед сохранением переводится на русский; поле `language` становится `ru`, исходный язык остаётся в `original_language`, а `url` всегда ведёт на оригинал. Если перевод не прошёл строгую JSON/языковую валидацию, иностранный текст не публикуется.
 
 Если `API_KEY` задан, все пути кроме health/docs требуют заголовок:
 
@@ -127,3 +133,4 @@ docker compose exec -T api alembic heads
 - Discovery-задачи запускаются в процессе API; для высокой нагрузки нужен отдельный worker/queue.
 - Планировщик периодического discovery не включён.
 - Первый embedding-запрос медленный из-за скачивания и загрузки BGE-M3.
+- Сбор иностранных материалов зависит от доступности настроенной OpenCode-модели; при временной ошибке такой пакет будет повторён следующим запуском discovery.

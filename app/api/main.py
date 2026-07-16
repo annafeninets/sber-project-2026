@@ -96,7 +96,14 @@ async def get_stories(limit: int = 20, db=Depends(get_db)):
                 "created_at": s.created_at,
                 "size": len(russian_articles),
                 "articles": [
-                    {"id": a.id, "title": a.title, "url": a.url, "source": a.source}
+                    {
+                        "id": a.id,
+                        "title": a.title,
+                        "url": a.url,
+                        "source": a.source,
+                        "language": a.language,
+                        "original_language": a.original_language,
+                    }
                     for a in russian_articles
                 ],
             }
@@ -144,6 +151,7 @@ async def semantic_search(
                 "url": article.url if article else payload.get("url"),
                 "source": article.source if article else payload.get("source"),
                 "language": language,
+                "original_language": article.original_language if article else payload.get("original_language"),
                 "content_preview": (article.content[:500] if article and article.content else None),
                 "published_date": article.published_date if article else None,
             }

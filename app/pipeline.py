@@ -110,6 +110,7 @@ def _index_articles(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "url": article.get("url"),
                     "source": article.get("source"),
                     "language": article.get("language"),
+                    "original_language": article.get("original_language"),
                 },
                 article_id=article_id,
             )
@@ -138,6 +139,7 @@ def _repair_pending_embeddings(skip_ids: set[int], limit: int = 50) -> None:
                         "url": article.url,
                         "source": article.source,
                         "language": article.language,
+                        "original_language": article.original_language,
                     },
                     article_id=article.id,
                 )

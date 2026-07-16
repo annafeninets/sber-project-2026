@@ -24,8 +24,22 @@ async def test_articles_endpoint_always_requests_russian_articles(monkeypatch) -
 
 @pytest.mark.asyncio
 async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> None:
-    russian = SimpleNamespace(id=1, title="Русская статья", url="https://example.ru", source="Example", language="ru")
-    foreign = SimpleNamespace(id=2, title="Foreign article", url="https://example.com", source="Example", language="en")
+    russian = SimpleNamespace(
+        id=1,
+        title="Русская статья",
+        url="https://example.ru",
+        source="Example",
+        language="ru",
+        original_language="en",
+    )
+    foreign = SimpleNamespace(
+        id=2,
+        title="Foreign article",
+        url="https://example.com",
+        source="Example",
+        language="en",
+        original_language="en",
+    )
     story = SimpleNamespace(
         id=10,
         title="История",

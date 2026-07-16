@@ -64,7 +64,7 @@ def test_bing_news_redirect_is_unwrapped() -> None:
 
 
 @pytest.mark.asyncio
-async def test_rss_client_uses_query_specific_news_feed(monkeypatch) -> None:
+async def test_rss_client_uses_multilingual_query_specific_news_feeds(monkeypatch) -> None:
     requested_urls = []
 
     class FakeResponse:
@@ -91,5 +91,8 @@ async def test_rss_client_uses_query_specific_news_feed(monkeypatch) -> None:
     await RSSClient(["https://example.com/general.xml"]).fetch(query="machine learning", limit=5)
 
     assert requested_urls == [
-        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=ru-RU&cc=ru&setlang=ru"
+        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=ru-RU&setlang=ru",
+        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=en-US&setlang=en",
+        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=fr-FR&setlang=fr",
+        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=de-DE&setlang=de",
     ]

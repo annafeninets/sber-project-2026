@@ -1,4 +1,5 @@
 import asyncio
+import math
 from datetime import datetime
 from time import mktime, struct_time
 from typing import Any, cast
@@ -26,7 +27,13 @@ class RSSClient(DiscoverySource):
         feed_urls = self.feed_urls
         if query and query.strip():
             encoded_query = quote_plus(query.strip())
-            feed_urls = [f"https://www.bing.com/news/search?q={encoded_query}&format=rss&mkt=ru-RU&cc=ru&setlang=ru"]
+            markets = (("ru-RU", "ru"), ("en-US", "en"), ("fr-FR", "fr"), ("de-DE", "de"))
+            feed_urls = [
+                f"https://www.bing.com/news/search?q={encoded_query}&format=rss&mkt={market}&setlang={language}"
+                for market, language in markets
+            ]
+
+        per_feed_limit = max(1, math.ceil(limit / max(1, len(feed_urls))))
 
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(15.0),
@@ -47,7 +54,9 @@ class RSSClient(DiscoverySource):
                     response.raise_for_status()
                     feed = await asyncio.to_thread(feedparser.parse, response.content)
                     source = getattr(getattr(feed, "feed", None), "title", url)
-                    entries = [_normalize_entry(entry, source, self.source_type) for entry in feed.entries[:limit]]
+                    entries = [
+                        _normalize_entry(entry, source, self.source_type) for entry in feed.entries[:per_feed_limit]
+                    ]
 
                     redis_client.cache_feed_items(cache_key, entries)
                     all_entries.extend(entries)

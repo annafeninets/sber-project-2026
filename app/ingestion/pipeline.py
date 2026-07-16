@@ -12,11 +12,13 @@ from app.ingestion.language import detect_language
 from app.storage.postgres import get_db
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
+from app.translation import TRANSLATION_BATCH_SIZE, translate_articles_to_russian
 
 
 async def process_articles(articles: list[dict]) -> list[dict]:
     """Full ingestion pipeline with duplicate protection"""
     processed = []
+    extracted_articles = []
 
     for raw in articles:
         url = raw.get("url")
@@ -44,11 +46,30 @@ async def process_articles(articles: list[dict]) -> list[dict]:
         # Язык
         language_sample = f"{extracted.get('title', '')}. {extracted['text']}"
         detected_lang = detect_language(language_sample)
-        if detected_lang != "ru":
-            logger.info(f"Skipping non-Russian article ({detected_lang}): {url}")
-            redis_client.cache_url(url)
+        extracted["original_language"] = detected_lang
+        extracted["language"] = detected_lang
+        extracted_articles.append(extracted)
+
+    ready_to_save = []
+    for offset in range(0, len(extracted_articles), TRANSLATION_BATCH_SIZE):
+        batch = extracted_articles[offset : offset + TRANSLATION_BATCH_SIZE]
+        russian = [article for article in batch if article["language"] == "ru"]
+        foreign = [article for article in batch if article["language"] != "ru"]
+        for article in russian:
+            article["language"] = "ru"
+        ready_to_save.extend(russian)
+
+        if not foreign:
             continue
-        extracted["language"] = "ru"
+        try:
+            logger.info(f"Translating {len(foreign)} articles to Russian via OpenCode")
+            translated = await asyncio.to_thread(translate_articles_to_russian, foreign)
+            ready_to_save.extend(translated)
+        except Exception as exc:
+            logger.exception(f"Could not translate article batch; foreign text will not be published: {exc}")
+
+    for extracted in ready_to_save:
+        url = extracted["url"]
 
         # Hash
         content_hash = generate_content_hash(extracted["text"])
@@ -80,7 +101,8 @@ async def process_articles(articles: list[dict]) -> list[dict]:
                     title=title,
                     content=extracted.get("text"),
                     summary=_build_summary(extracted.get("text"), title),
-                    language=extracted.get("language"),
+                    language="ru",
+                    original_language=extracted.get("original_language") or "unknown",
                     authors=extracted.get("authors", []),
                     published_date=_parse_datetime(extracted.get("published_date")),
                     source=source,
