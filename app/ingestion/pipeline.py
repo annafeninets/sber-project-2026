@@ -12,7 +12,7 @@ from app.ingestion.language import detect_language
 from app.storage.postgres import get_db
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
-from app.translation import TRANSLATION_BATCH_SIZE, translate_articles_to_russian
+from app.translation import TRANSLATION_BATCH_SIZE, TRANSLATION_CONCURRENCY, translate_articles_to_russian
 
 
 async def process_articles(articles: list[dict]) -> list[dict]:
@@ -50,23 +50,30 @@ async def process_articles(articles: list[dict]) -> list[dict]:
         extracted["language"] = detected_lang
         extracted_articles.append(extracted)
 
-    ready_to_save = []
-    for offset in range(0, len(extracted_articles), TRANSLATION_BATCH_SIZE):
-        batch = extracted_articles[offset : offset + TRANSLATION_BATCH_SIZE]
-        russian = [article for article in batch if article["language"] == "ru"]
-        foreign = [article for article in batch if article["language"] != "ru"]
-        for article in russian:
-            article["language"] = "ru"
-        ready_to_save.extend(russian)
+    ready_to_save = [article for article in extracted_articles if article["language"] == "ru"]
+    foreign_articles = [article for article in extracted_articles if article["language"] != "ru"]
+    translation_semaphore = asyncio.Semaphore(TRANSLATION_CONCURRENCY)
 
-        if not foreign:
-            continue
-        try:
-            logger.info(f"Translating {len(foreign)} articles to Russian via OpenCode")
-            translated = await asyncio.to_thread(translate_articles_to_russian, foreign)
-            ready_to_save.extend(translated)
-        except Exception as exc:
-            logger.exception(f"Could not translate article batch; foreign text will not be published: {exc}")
+    async def translate_batch(batch: list[dict]) -> list[dict]:
+        async with translation_semaphore:
+            try:
+                logger.info(f"Translating {len(batch)} articles to Russian via OpenCode")
+                return await asyncio.to_thread(translate_articles_to_russian, batch)
+            except Exception as exc:
+                logger.exception(f"Could not translate article batch; foreign text will not be published: {exc}")
+                return []
+
+    translation_batches = [
+        foreign_articles[offset : offset + TRANSLATION_BATCH_SIZE]
+        for offset in range(0, len(foreign_articles), TRANSLATION_BATCH_SIZE)
+    ]
+    if translation_batches:
+        translated_batches = await asyncio.gather(*(translate_batch(batch) for batch in translation_batches))
+        for translated_batch in translated_batches:
+            ready_to_save.extend(translated_batch)
+
+    for article in ready_to_save:
+        article["language"] = "ru"
 
     for extracted in ready_to_save:
         url = extracted["url"]

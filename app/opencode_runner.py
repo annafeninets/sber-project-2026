@@ -177,10 +177,11 @@ def _run_opencode_go(temp_dir: Path, prompt: str) -> subprocess.CompletedProcess
         if path.is_file():
             context_parts.append(f"\n--- {filename} ---\n{path.read_text(encoding='utf-8')}")
 
+    max_tokens = 6000 if (temp_dir / "translation_input.json").is_file() else 12000
     body = json.dumps(
         {
             "model": model,
-            "max_tokens": 12000,
+            "max_tokens": max_tokens,
             "messages": [{"role": "user", "content": "\n".join(context_parts)}],
         },
         ensure_ascii=False,
