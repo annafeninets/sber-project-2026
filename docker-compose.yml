@@ -7,7 +7,7 @@ x-app-environment: &app-environment
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
   POSTGRES_HOST: postgres
   POSTGRES_PORT: 5432
-  POSTGRES_USER: postgres
+  POSTGRES_USER: ai_news
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
   POSTGRES_DB: ai_news
   REDIS_HOST: redis
@@ -43,12 +43,12 @@ services:
       - "5432:5432"
     environment:
       POSTGRES_DB: ai_news
-      POSTGRES_USER: postgres
+      POSTGRES_USER: ai_news
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d ai_news"]
+      test: ["CMD-SHELL", "pg_isready -U ai_news -d ai_news"]
       interval: 5s
       timeout: 5s
       retries: 20

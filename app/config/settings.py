@@ -15,7 +15,7 @@ class Settings(BaseSettings):
 
     POSTGRES_HOST: str = "localhost"
     POSTGRES_PORT: int = 5432
-    POSTGRES_USER: str = "postgres"
+    POSTGRES_USER: str = "ai_news"
     POSTGRES_PASSWORD: str = "postgres"
     POSTGRES_DB: str = "ai_news"
 
