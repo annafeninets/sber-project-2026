@@ -28,8 +28,8 @@ class SearchApiSource(DiscoverySource):
                         "engine": "google",
                         "q": search_query,
                         "num": limit,
-                        "gl": "ru",
-                        "hl": "ru",
+                        "gl": "us",
+                        "hl": "en",
                     },
                 )
 

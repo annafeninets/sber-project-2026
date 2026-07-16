@@ -1,3 +1,5 @@
+import io
+import json
 from subprocess import CompletedProcess
 
 import pytest
@@ -77,3 +79,37 @@ def test_rejects_invalid_output_after_retry(monkeypatch, tmp_path) -> None:
 
     with pytest.raises(OpenCodeInvalidOutputError):
         opencode_runner.run_opencode_news_summary(make_payload())
+
+
+def test_opencode_go_transport_embeds_workspace_files(monkeypatch, tmp_path) -> None:
+    (tmp_path / "TRANSLATE.md").write_text("Translate every article", encoding="utf-8")
+    (tmp_path / "translation_input.json").write_text('{"articles":[{"id":1}]}', encoding="utf-8")
+    captured = {}
+
+    class FakeResponse(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return None
+
+    def fake_urlopen(request, timeout):
+        captured["request"] = request
+        captured["timeout"] = timeout
+        response = {"content": [{"type": "thinking", "thinking": "hidden"}, {"type": "text", "text": "ГОТОВО"}]}
+        return FakeResponse(json.dumps(response).encode("utf-8"))
+
+    monkeypatch.setattr(opencode_runner.settings, "OPENCODE_MODEL", "opencode-go/qwen3.7-plus")
+    monkeypatch.setattr(opencode_runner, "_load_opencode_go_key", lambda: "test-secret")
+    monkeypatch.setattr(opencode_runner, "urlopen", fake_urlopen)
+
+    result = opencode_runner._run_opencode(tmp_path, "Follow the files")
+    request_body = json.loads(captured["request"].data)
+    model_input = request_body["messages"][0]["content"]
+
+    assert result.stdout == "ГОТОВО"
+    assert request_body["model"] == "qwen3.7-plus"
+    assert "TRANSLATE.md" in model_input
+    assert "Translate every article" in model_input
+    assert "translation_input.json" in model_input
+    assert captured["request"].headers["X-api-key"] == "test-secret"

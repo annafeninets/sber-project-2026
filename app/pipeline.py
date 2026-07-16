@@ -56,6 +56,19 @@ async def run_discovery_cycle(
 
     processed = await process_articles(raw_articles)
 
+    matched_article_ids: set[int] = {article["id"] for article in processed if article.get("id")}
+    if topic_id:
+        with get_db() as db:
+            article_repo = ArticleRepository(db)
+            topic_repo = TopicRepository(db)
+            for raw_article in raw_articles:
+                url = raw_article.get("url")
+                existing = article_repo.get_by_url(url) if url else None
+                if existing and existing.language == "ru":
+                    matched_article_ids.add(existing.id)
+            for article_id in matched_article_ids:
+                topic_repo.link_article(topic_id, article_id)
+
     indexed_articles = await asyncio.to_thread(_index_articles, processed)
     indexed_ids = {article["id"] for article in indexed_articles if article.get("id")}
     await asyncio.to_thread(_repair_pending_embeddings, indexed_ids)
@@ -66,13 +79,9 @@ async def run_discovery_cycle(
     if summarize and saved_story_ids:
         await asyncio.to_thread(_summarize_stories, saved_story_ids, max_stories_to_summarize)
 
-    if topic_id and processed:
+    if topic_id:
         with get_db() as db:
             topic_repo = TopicRepository(db)
-            for article in processed:
-                article_id = article.get("id")
-                if article_id:
-                    topic_repo.link_article(topic_id, article_id)
             topic_repo.mark_run(topic_id)
 
     return {
@@ -80,6 +89,7 @@ async def run_discovery_cycle(
         "topic_id": topic_id,
         "discovered": len(raw_articles),
         "new_articles": len(processed),
+        "matched_articles": len(matched_article_ids),
         "indexed_articles": len(indexed_articles),
         "stories": len(stories),
         "saved_story_ids": saved_story_ids,
@@ -100,6 +110,7 @@ def _index_articles(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "url": article.get("url"),
                     "source": article.get("source"),
                     "language": article.get("language"),
+                    "original_language": article.get("original_language"),
                 },
                 article_id=article_id,
             )
@@ -128,6 +139,7 @@ def _repair_pending_embeddings(skip_ids: set[int], limit: int = 50) -> None:
                         "url": article.url,
                         "source": article.source,
                         "language": article.language,
+                        "original_language": article.original_language,
                     },
                     article_id=article.id,
                 )
@@ -272,7 +284,7 @@ async def run_search(query: str, limit: int = 50) -> dict[str, Any]:
         topic = topic_repo.get_or_create(query=query, is_system=False)
         topic_id = topic.id
 
-    return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit)
+    return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit, summarize=False)
 
 
 async def run_topic(topic_id: int, limit: int = 80) -> dict[str, Any]:
@@ -284,7 +296,7 @@ async def run_topic(topic_id: int, limit: int = 80) -> dict[str, Any]:
             raise ValueError(f"Topic {topic_id} not found")
         query = topic.query
 
-    return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit)
+    return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit, summarize=False)
 
 
 async def run_all_active_topics(limit_per_topic: int = 50) -> dict[str, Any]:

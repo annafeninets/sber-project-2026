@@ -1,4 +1,4 @@
-name: ai-news-aggregator
+name: ${COMPOSE_PROJECT_NAME:-ai-news-aggregator}
 
 x-app-environment: &app-environment
   APP_ENV: ${APP_ENV:-production}
@@ -83,22 +83,29 @@ services:
       timeout: 3s
       retries: 20
     networks: [backend]
-
-  migrate:
-    <<: *app-base
-    command: ["alembic", "upgrade", "head"]
-    restart: "no"
+  miniflux:
+    image: miniflux/miniflux:latest
+    container_name: miniflux
+    ports:
+      - "8002:8002"
     depends_on:
       postgres:
         condition: service_healthy
-    networks: [backend]
-
+    environment:
+      - DATABASE_URL=postgres://postgres:postgres@postgres:5432/ai_news?sslmode=disable
+      - RUN_MIGRATIONS=1
+      - CREATE_ADMIN=1
+      - ADMIN_USERNAME=admin
+      - ADMIN_PASSWORD=mini2flu4xult6rake1y
+    restart: unless-stopped    
+    sysctls:
+      - net.ipv6.conf.all.disable_ipv6=1
   api:
     <<: *app-base
     restart: unless-stopped
     depends_on:
-      migrate:
-        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
       redis:
         condition: service_healthy
       qdrant:
@@ -121,6 +128,27 @@ services:
       retries: 12
       start_period: 20s
     stop_grace_period: 30s
+    networks: [backend]
+
+  frontend:
+    build:
+      context: ${FRONTEND_CONTEXT:-../ai-news-aggregator-frontend}
+    image: ai-news-aggregator-frontend:${FRONTEND_IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment:
+      API_KEY: ${API_KEY:?Set API_KEY in .env}
+      NGINX_ENVSUBST_FILTER: API_KEY
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${DEMO_BIND_ADDRESS:-0.0.0.0}:${DEMO_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
     networks: [backend]
 
 networks:

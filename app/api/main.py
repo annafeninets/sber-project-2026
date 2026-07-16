@@ -9,6 +9,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, PlainTextResponse
 from sqlalchemy import text
 from app.api.deps import get_db
+from app.config.logging import logger
 from app.config.settings import settings
 from app.core.schemas import TopicResponse, UserCreate, UserResponse
 from app.pipeline import run_search, run_topic, run_all_active_topics
@@ -16,8 +17,7 @@ from app.processing.embeddings import embedding_model
 from app.storage.qdrant import qdrant_client
 from app.scheduler import start_scheduler, stop_scheduler
 from app.tasks import task_store
-from app.config.logging import logger
-
+from app.core.schemas import ArticleResponse
 from app.opencode_runner import (
     OpenCodeError,
     OpenCodeInvalidOutputError,
@@ -47,6 +47,8 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+running_topic_ids: set[int] = set()
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
@@ -70,13 +72,20 @@ async def require_api_key(request: Request, call_next):
 async def get_articles(
     limit: int = 50,
     source: str | None = None,
-    language: str | None = None,
     db=Depends(get_db),
 ):
-    """Последние статьи с возможностью фильтрации по источнику и языку"""
+    """Последние русскоязычные статьи с возможностью фильтрации по источнику."""
     repo = ArticleRepository(db)
-    articles = repo.get_recent(limit=limit, source=source, language=language)
+    articles = repo.get_recent(limit=limit, source=source, language="ru")
     return {"total": len(articles), "articles": articles}
+
+
+@app.get("/articles/{article_id}", response_model=ArticleResponse)
+async def get_article(article_id: int, db=Depends(get_db)):
+    article = ArticleRepository(db).get_by_id(article_id)
+    if not article or article.language != "ru":
+        raise HTTPException(status_code=404, detail="Article not found")
+    return article
 
 
 @app.get("/stories")
@@ -87,6 +96,9 @@ async def get_stories(limit: int = 20, db=Depends(get_db)):
 
     result = []
     for s in stories:
+        russian_articles = [article for article in s.articles if article.language == "ru"]
+        if not russian_articles:
+            continue
         result.append(
             {
                 "id": s.id,
@@ -95,8 +107,18 @@ async def get_stories(limit: int = 20, db=Depends(get_db)):
                 "topic": s.topic,
                 "cluster_id": s.cluster_id,
                 "created_at": s.created_at,
-                "size": len(s.articles),
-                "articles": [{"id": a.id, "title": a.title, "url": a.url, "source": a.source} for a in s.articles],
+                "size": len(russian_articles),
+                "articles": [
+                    {
+                        "id": a.id,
+                        "title": a.title,
+                        "url": a.url,
+                        "source": a.source,
+                        "language": a.language,
+                        "original_language": a.original_language,
+                    }
+                    for a in russian_articles
+                ],
             }
         )
 
@@ -130,6 +152,9 @@ async def semantic_search(
         payload = hit.get("payload", {}) or {}
         article_id = payload.get("article_id")
         article = repo.get_by_id(article_id) if article_id else None
+        language = article.language if article else payload.get("language")
+        if language != "ru":
+            continue
 
         results.append(
             {
@@ -138,7 +163,8 @@ async def semantic_search(
                 "title": article.title if article else payload.get("title"),
                 "url": article.url if article else payload.get("url"),
                 "source": article.source if article else payload.get("source"),
-                "language": article.language if article else payload.get("language"),
+                "language": language,
+                "original_language": article.original_language if article else payload.get("original_language"),
                 "content_preview": (article.content[:500] if article and article.content else None),
                 "published_date": article.published_date if article else None,
             }
@@ -242,9 +268,8 @@ async def create_topic(payload: TopicCreateRequest, db=Depends(get_db)):
     """
     repo = TopicRepository(db)
     topic = repo.get_or_create(query=payload.query, label=payload.label, is_system=payload.is_system)
-    if payload.language:
-        topic.language = payload.language
-        repo.commit()
+    topic.language = "ru"
+    repo.commit()
     return topic
 
 
@@ -286,13 +311,26 @@ async def delete_topic(topic_id: int, db=Depends(get_db)):
     return {"deleted": topic_id}
 
 
-@app.post("/topics/{topic_id}/run")
-async def run_topic_now(topic_id: int, limit: int = 80):
-    """Запустить discovery по конкретному топику прямо сейчас (синхронно)."""
+async def _run_topic_in_background(topic_id: int, limit: int) -> None:
     try:
-        return await run_topic(topic_id=topic_id, limit=limit)
-    except ValueError as e:
-        raise HTTPException(status_code=404, detail=str(e)) from e
+        await run_topic(topic_id=topic_id, limit=limit)
+    except Exception:
+        logger.exception(f"Background discovery failed for topic {topic_id}")
+    finally:
+        running_topic_ids.discard(topic_id)
+
+
+@app.post("/topics/{topic_id}/run", status_code=202)
+async def run_topic_now(topic_id: int, background_tasks: BackgroundTasks, limit: int = 20, db=Depends(get_db)):
+    """Поставить discovery по топику в фоновую очередь и сразу вернуть управление клиенту."""
+    if not TopicRepository(db).get_by_id(topic_id):
+        raise HTTPException(status_code=404, detail="Topic not found")
+    if topic_id in running_topic_ids:
+        return {"topic_id": topic_id, "status": "already_running"}
+
+    running_topic_ids.add(topic_id)
+    background_tasks.add_task(_run_topic_in_background, topic_id, limit)
+    return {"topic_id": topic_id, "status": "started"}
 
 
 @app.post("/discovery/run-topics")

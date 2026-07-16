@@ -17,7 +17,7 @@ class SerperService:
             return []
 
         try:
-            payload = {"q": query, "num": limit, "gl": "ru", "hl": "ru", "autocorrect": True}
+            payload = {"q": query, "num": limit, "gl": "us", "hl": "en", "autocorrect": True}
 
             async with httpx.AsyncClient(timeout=15) as client:
                 response = await client.post(

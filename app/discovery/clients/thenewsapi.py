@@ -15,8 +15,8 @@ class TheNewsAPIService:
         try:
             async with httpx.AsyncClient(timeout=10) as client:
                 resp = await client.get(
-                    "https://newsapi.org/v2/top-headlines",
-                    params={"language": "ru", "apiKey": self.api_key},
+                    "https://newsapi.org/v2/everything",
+                    params={"q": query or "world news", "sortBy": "publishedAt", "apiKey": self.api_key},
                 )
             if resp.status_code == 200:
                 data = resp.json()

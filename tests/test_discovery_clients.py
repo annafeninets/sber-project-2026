@@ -3,7 +3,7 @@ import asyncio
 import pytest
 
 from app.discovery.clients import rss_client, service
-from app.discovery.clients.rss_client import RSSClient
+from app.discovery.clients.rss_client import RSSClient, _unwrap_bing_news_url
 from app.discovery.clients.service import DiscoveryService
 
 
@@ -54,6 +54,45 @@ async def test_discovery_source_timeout_does_not_block_other_sources(monkeypatch
     discovery = DiscoveryService.__new__(DiscoveryService)
     discovery.sources = [SlowSource()]
     monkeypatch.setattr(service, "SOURCE_TIMEOUT_SECONDS", 0.01)
-    monkeypatch.setattr(service.redis_client, "is_url_processed", lambda url: False)
-
     assert await discovery.discover(limit=5) == []
+
+
+def test_bing_news_redirect_is_unwrapped() -> None:
+    redirect = "https://www.bing.com/news/apiclick.aspx?ref=FexRss&url=https%3A%2F%2Fexample.com%2Fnews%3Fa%3D1&c=123"
+
+    assert _unwrap_bing_news_url(redirect) == "https://example.com/news?a=1"
+
+
+@pytest.mark.asyncio
+async def test_rss_client_uses_multilingual_query_specific_news_feeds(monkeypatch) -> None:
+    requested_urls = []
+
+    class FakeResponse:
+        content = b'<rss version="2.0"><channel></channel></rss>'
+
+        def raise_for_status(self) -> None:
+            return None
+
+    class FakeClient:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def get(self, url):
+            requested_urls.append(url)
+            return FakeResponse()
+
+    monkeypatch.setattr(rss_client.httpx, "AsyncClient", lambda **kwargs: FakeClient())
+    monkeypatch.setattr(rss_client.redis_client, "get_feed_items", lambda key: None)
+    monkeypatch.setattr(rss_client.redis_client, "cache_feed_items", lambda key, entries: None)
+
+    await RSSClient(["https://example.com/general.xml"]).fetch(query="machine learning", limit=5)
+
+    assert requested_urls == [
+        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=ru-RU&setlang=ru",
+        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=en-US&setlang=en",
+        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=fr-FR&setlang=fr",
+        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=de-DE&setlang=de",
+    ]
