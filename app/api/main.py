@@ -59,7 +59,7 @@ async def require_api_key(request: Request, call_next):
 async def get_articles(
     limit: int = 50,
     source: str | None = None,
-    language: str | None = None,
+    language: str | None = "ru",
     db=Depends(get_db),
 ):
     """Последние статьи с возможностью фильтрации по источнику и языку"""
@@ -71,7 +71,7 @@ async def get_articles(
 @app.get("/articles/{article_id}", response_model=ArticleResponse)
 async def get_article(article_id: int, db=Depends(get_db)):
     article = ArticleRepository(db).get_by_id(article_id)
-    if not article:
+    if not article or article.language != "ru":
         raise HTTPException(status_code=404, detail="Article not found")
     return article
 

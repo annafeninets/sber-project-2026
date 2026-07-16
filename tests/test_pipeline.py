@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 from app import pipeline
-from app.ingestion.pipeline import _fallback_from_feed
+from app.ingestion.pipeline import _build_summary, _fallback_from_feed
 
 
 def test_feed_metadata_fallback_strips_html() -> None:
@@ -20,6 +20,25 @@ def test_feed_metadata_fallback_strips_html() -> None:
     assert article is not None
     assert article["text"] == "Short & useful description"
     assert article["source"] == "Example"
+
+
+def test_feed_metadata_fallback_does_not_keep_truncated_fragment() -> None:
+    article = _fallback_from_feed(
+        {"title": "Полный заголовок", "summary": "Оборванное описание новости ..."},
+        "https://example.com/truncated",
+    )
+
+    assert article is not None
+    assert article["text"] == "Полный заголовок"
+
+
+def test_summary_contains_only_complete_sentences() -> None:
+    summary = _build_summary(
+        "Первое полное предложение. Второе полное предложение! Третье предложение? Незаконченный фрагмент",
+        "Заголовок",
+    )
+
+    assert summary == "Первое полное предложение. Второе полное предложение!"
 
 
 @pytest.mark.asyncio
@@ -39,9 +58,9 @@ async def test_discovery_links_new_and_existing_articles_before_indexing(monkeyp
 
         def get_by_url(self, url):
             if url == "https://example.com/existing":
-                return SimpleNamespace(id=10)
+                return SimpleNamespace(id=10, language="ru")
             if url == "https://example.com/new":
-                return SimpleNamespace(id=20)
+                return SimpleNamespace(id=20, language="ru")
             return None
 
     class FakeTopicRepository:

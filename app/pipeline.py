@@ -64,7 +64,7 @@ async def run_discovery_cycle(
             for raw_article in raw_articles:
                 url = raw_article.get("url")
                 existing = article_repo.get_by_url(url) if url else None
-                if existing:
+                if existing and existing.language == "ru":
                     matched_article_ids.add(existing.id)
             for article_id in matched_article_ids:
                 topic_repo.link_article(topic_id, article_id)

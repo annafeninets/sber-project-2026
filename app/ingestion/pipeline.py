@@ -42,9 +42,13 @@ async def process_articles(articles: list[dict]) -> list[dict]:
             continue
 
         # Язык
-        detected_lang = detect_language(extracted["text"])
-        if detected_lang != "unknown":
-            extracted["language"] = detected_lang
+        language_sample = f"{extracted.get('title', '')}. {extracted['text']}"
+        detected_lang = detect_language(language_sample)
+        if detected_lang != "ru":
+            logger.info(f"Skipping non-Russian article ({detected_lang}): {url}")
+            redis_client.cache_url(url)
+            continue
+        extracted["language"] = "ru"
 
         # Hash
         content_hash = generate_content_hash(extracted["text"])
@@ -75,6 +79,7 @@ async def process_articles(articles: list[dict]) -> list[dict]:
                     url=extracted["url"],
                     title=title,
                     content=extracted.get("text"),
+                    summary=_build_summary(extracted.get("text"), title),
                     language=extracted.get("language"),
                     authors=extracted.get("authors", []),
                     published_date=_parse_datetime(extracted.get("published_date")),
@@ -105,6 +110,8 @@ def _fallback_from_feed(raw: dict, url: str) -> dict | None:
     summary = str(raw.get("summary") or raw.get("description") or "")
     text = html.unescape(re.sub(r"<[^>]+>", " ", summary))
     text = " ".join(text.split())
+    if text.endswith(("...", "…")):
+        text = title
     if not text:
         text = title
     if not title or not text:
@@ -118,6 +125,16 @@ def _fallback_from_feed(raw: dict, url: str) -> dict | None:
         "published_date": raw.get("published_date"),
         "authors": [],
     }
+
+
+def _build_summary(text: str | None, title: str) -> str:
+    normalized = " ".join((text or "").split())
+    if not normalized or normalized == title:
+        return title
+    complete_sentences = re.findall(r"[^.!?]+[.!?]+(?:[\"»)]*)", normalized)
+    if not complete_sentences:
+        return title
+    return " ".join(sentence.strip() for sentence in complete_sentences[:2])
 
 
 def _parse_datetime(value) -> datetime | None:

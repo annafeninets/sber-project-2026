@@ -90,4 +90,6 @@ async def test_rss_client_uses_query_specific_news_feed(monkeypatch) -> None:
 
     await RSSClient(["https://example.com/general.xml"]).fetch(query="machine learning", limit=5)
 
-    assert requested_urls == ["https://www.bing.com/news/search?q=machine+learning&format=rss&setlang=ru-ru"]
+    assert requested_urls == [
+        "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=ru-RU&cc=ru&setlang=ru"
+    ]

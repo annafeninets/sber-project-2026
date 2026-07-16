@@ -26,7 +26,7 @@ class RSSClient(DiscoverySource):
         feed_urls = self.feed_urls
         if query and query.strip():
             encoded_query = quote_plus(query.strip())
-            feed_urls = [f"https://www.bing.com/news/search?q={encoded_query}&format=rss&setlang=ru-ru"]
+            feed_urls = [f"https://www.bing.com/news/search?q={encoded_query}&format=rss&mkt=ru-RU&cc=ru&setlang=ru"]
 
         async with httpx.AsyncClient(
             timeout=httpx.Timeout(15.0),
