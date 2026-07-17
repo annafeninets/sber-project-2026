@@ -1,4 +1,5 @@
 import hmac
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
@@ -38,7 +39,6 @@ async def lifespan(app: FastAPI):
     start_scheduler()
     yield
     stop_scheduler()
-
 
 app = FastAPI(
     title="AI News Aggregator API",
