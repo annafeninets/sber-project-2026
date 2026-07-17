@@ -31,6 +31,7 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         source="Example",
         language="ru",
         original_language="en",
+        updated_at=None,
     )
     foreign = SimpleNamespace(
         id=2,
@@ -39,6 +40,7 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         source="Example",
         language="en",
         original_language="en",
+        updated_at=None,
     )
     story = SimpleNamespace(
         id=10,
@@ -48,6 +50,7 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         cluster_id="cluster",
         created_at=None,
         articles=[russian, foreign],
+        updated_at=None,
     )
 
     class Repository:
