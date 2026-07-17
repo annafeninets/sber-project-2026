@@ -31,6 +31,7 @@ from app.storage.repositories.article_repository import ArticleRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
 from app.storage.repositories.user_repository import UserRepository
+from app.tasks import task_store
 
 
 @asynccontextmanager
@@ -241,21 +242,41 @@ class TopicCreateRequest(BaseModel):
 
 
 @app.post("/discovery/search")
-async def discovery_search(payload: SearchRequest):
+async def discovery_search(payload: SearchRequest, background_tasks: BackgroundTasks):
     """
-    Пользователь вводит запрос -> запускается полный цикл discovery по нему
-    (поисковые источники ищут именно по этому query, фиды просто добавляют
-    последние новости) -> результат привязывается к топику с этим query
-    (повторный поиск по той же теме копит статьи в один и тот же пул).
+    Пользователь вводит запрос -> сразу получает task_id, а сам цикл discovery
+    (поиск -> скачивание -> embeddings -> Qdrant -> кластеризация -> саммаризация)
+    уходит в фон. Статус и результат — через GET /discovery/search/{task_id}.
 
-    Синхронный вызов: запрос держится, пока не пройдёт весь пайплайн
-    (discovery -> скачивание -> embeddings -> Qdrant). Хотелось бы вынести как фоновый процесс и чисто poll результата делать
+    Поисковые источники ищут именно по этому query, фиды просто добавляют
+    последние новости; результат привязывается к топику с этим query
+    (повторный поиск по той же теме копит статьи в один и тот же пул).
     """
     if not payload.query.strip():
         raise HTTPException(status_code=400, detail="query не может быть пустым")
 
-    result = await run_search(query=payload.query, limit=payload.limit)
-    return result
+    task_id = task_store.create()
+    background_tasks.add_task(_run_discovery_search_task, task_id, payload.query, payload.limit)
+    return {"task_id": task_id, "status": "started"}
+
+
+async def _run_discovery_search_task(task_id: str, query: str, limit: int) -> None:
+    task_store.set_running(task_id)
+    try:
+        result = await run_search(query=query, limit=limit)
+        task_store.set_done(task_id, result)
+    except Exception as e:
+        logger.error(f"discovery/search task {task_id} failed: {e}")
+        task_store.set_failed(task_id, e)
+
+
+@app.get("/discovery/search/{task_id}")
+async def get_discovery_search_status(task_id: str):
+    """Статус и (когда готов) результат фоновой задачи, запущенной POST /discovery/search."""
+    task = task_store.get(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Task not found")
+    return {"task_id": task_id, **task}
 
 
 @app.post("/topics", response_model=TopicResponse)
