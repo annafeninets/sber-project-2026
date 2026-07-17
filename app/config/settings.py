@@ -51,9 +51,21 @@ class Settings(BaseSettings):
     OPENCODE_MODEL: str = "opencode/big-pickle"
     OPENCODE_TIMEOUT_SECONDS: int = Field(default=180, ge=10, le=900)
     OPENCODE_MAX_ATTEMPTS: int = Field(default=2, ge=1, le=3)
-
+    
     ENABLE_SCHEDULER: bool = True
     DISCOVERY_SCHEDULE_HOURS: int = 6
+
+
+    JWT_SECRET_KEY: str = "insecure-dev-secret-change-me-in-env"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, ge=1, le=1440)
+    REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=30, ge=1, le=365)
+    REFRESH_COOKIE_NAME: str = "refresh_token"
+
+    
+    STORY_MATCH_ENABLED: bool = True
+    STORY_MATCH_SIMILARITY_THRESHOLD: float = Field(default=0.72, ge=0.0, le=1.0)
+    STORY_MATCH_LOOKBACK_DAYS: int = Field(default=14, ge=1, le=365)
 
     @property
     def DATABASE_URL(self) -> str:

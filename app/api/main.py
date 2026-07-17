@@ -1,32 +1,31 @@
 import hmac
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
-from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
-from contextlib import asynccontextmanager
 import uvicorn
-from fastapi import Request
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
+from pydantic import BaseModel
 from sqlalchemy import text
-from app.api.deps import get_db
+
+from app.api import auth as auth_router_module
+from app.api.deps import get_db, require_self
 from app.config.logging import logger
 from app.config.settings import settings
-from app.core.schemas import TopicResponse, UserCreate, UserResponse
-from app.pipeline import run_search, run_topic, run_all_active_topics
-from app.processing.embeddings import embedding_model
-from app.storage.qdrant import qdrant_client
-from app.scheduler import start_scheduler, stop_scheduler
-from app.tasks import task_store
-from app.core.schemas import ArticleResponse
+from app.core.models import User
+from app.core.schemas import ArticleResponse, TopicResponse, UserResponse
 from app.opencode_runner import (
     OpenCodeError,
     OpenCodeInvalidOutputError,
     OpenCodeTimeoutError,
     run_opencode_news_summary,
 )
+from app.pipeline import run_all_active_topics, run_search, run_topic
+from app.processing.embeddings import embedding_model
+from app.scheduler import start_scheduler, stop_scheduler
 from app.schemas import SummarizeNewsRequest
 from app.storage.postgres import engine
+from app.storage.qdrant import qdrant_client
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
 from app.storage.repositories.story_repository import StoryRepository
@@ -35,10 +34,17 @@ from app.storage.repositories.user_repository import UserRepository
 
 
 @asynccontextmanager
-async def lifespan(app: FastAPI):
+async def lifespan(_app: FastAPI):
+    # AsyncIOScheduler needs to be started/stopped in the same event loop
+    # uvicorn is running - that's the whole reason app/scheduler.py uses
+    # AsyncIOScheduler instead of BackgroundScheduler. start_scheduler() is a
+    # no-op if ENABLE_SCHEDULER=False.
     start_scheduler()
-    yield
-    stop_scheduler()
+    try:
+        yield
+    finally:
+        stop_scheduler()
+
 
 app = FastAPI(
     title="AI News Aggregator API",
@@ -46,6 +52,15 @@ app = FastAPI(
     redoc_url=None if settings.APP_ENV == "production" else "/redoc",
     lifespan=lifespan,
 )
+
+if settings.APP_ENV == "production" and settings.JWT_SECRET_KEY == "insecure-dev-secret-change-me-in-env":
+    # Не роняем процесс мгновенно (это может быть первый деплой, который ещё
+    # донастраивается), но громко предупреждаем — с дефолтным секретом
+    # кто угодно может подделать access/refresh токены любого пользователя.
+    logger.warning(
+        "JWT_SECRET_KEY использует небезопасное значение по умолчанию в production! "
+        "Немедленно задайте случайную строку через .env (JWT_SECRET_KEY)."
+    )
 
 running_topic_ids: set[int] = set()
 
@@ -56,6 +71,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(auth_router_module.router)
 
 
 @app.middleware("http")
@@ -107,6 +124,7 @@ async def get_stories(limit: int = 20, db=Depends(get_db)):
                 "topic": s.topic,
                 "cluster_id": s.cluster_id,
                 "created_at": s.created_at,
+                "updated_at": s.updated_at,
                 "size": len(russian_articles),
                 "articles": [
                     {
@@ -223,41 +241,21 @@ class TopicCreateRequest(BaseModel):
 
 
 @app.post("/discovery/search")
-async def discovery_search(payload: SearchRequest, background_tasks: BackgroundTasks):
+async def discovery_search(payload: SearchRequest):
     """
-    Пользователь вводит запрос -> сразу получает task_id, а сам цикл discovery
-    (поиск -> скачивание -> embeddings -> Qdrant -> кластеризация -> саммаризация)
-    уходит в фон. Статус и результат — через GET /discovery/search/{task_id}.
-
-    Поисковые источники ищут именно по этому query, фиды просто добавляют
-    последние новости; результат привязывается к топику с этим query
+    Пользователь вводит запрос -> запускается полный цикл discovery по нему
+    (поисковые источники ищут именно по этому query, фиды просто добавляют
+    последние новости) -> результат привязывается к топику с этим query
     (повторный поиск по той же теме копит статьи в один и тот же пул).
+
+    Синхронный вызов: запрос держится, пока не пройдёт весь пайплайн
+    (discovery -> скачивание -> embeddings -> Qdrant). Хотелось бы вынести как фоновый процесс и чисто poll результата делать
     """
     if not payload.query.strip():
         raise HTTPException(status_code=400, detail="query не может быть пустым")
 
-    task_id = task_store.create()
-    background_tasks.add_task(_run_discovery_search_task, task_id, payload.query, payload.limit)
-    return {"task_id": task_id, "status": "started"}
-
-
-async def _run_discovery_search_task(task_id: str, query: str, limit: int) -> None:
-    task_store.set_running(task_id)
-    try:
-        result = await run_search(query=query, limit=limit)
-        task_store.set_done(task_id, result)
-    except Exception as e:
-        logger.error(f"discovery/search task {task_id} failed: {e}")
-        task_store.set_failed(task_id, e)
-
-
-@app.get("/discovery/search/{task_id}")
-async def get_discovery_search_status(task_id: str):
-    """Статус и (когда готов) результат фоновой задачи, запущенной POST /discovery/search."""
-    task = task_store.get(task_id)
-    if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
-    return {"task_id": task_id, **task}
+    result = await run_search(query=payload.query, limit=payload.limit)
+    return result
 
 
 @app.post("/topics", response_model=TopicResponse)
@@ -343,30 +341,34 @@ async def discovery_run_all_topics(background_tasks: BackgroundTasks, limit_per_
     return {"status": "started", "message": "Discovery по активным топикам запущен в фоне"}
 
 
-@app.post("/users", response_model=UserResponse)
-async def create_user(payload: UserCreate, db=Depends(get_db)):
-    """Создать (или вернуть существующего) пользователя по email"""
-    repo = UserRepository(db)
-    return repo.get_or_create(email=payload.email)
+# ---------------------------------------------------------------------------
+# Пользователи
+# ---------------------------------------------------------------------------
+#
+# Регистрация/логин переехали в /auth/* (app/api/auth.py) — там же выдаются
+# JWT access/refresh токены. Всё, что относится к КОНКРЕТНОМУ пользователю
+# (его подписки, лента), теперь защищено require_self: обладатель валидного
+# access-токена может обращаться только к своим собственным user_id — раньше
+# любой, кто знал/угадал числовой id, мог читать и менять чужие подписки и
+# ленту, потому что общий API_KEY не различал пользователей между собой.
 
 
 @app.get("/users/{user_id}", response_model=UserResponse)
-async def get_user(user_id: int, db=Depends(get_db)):
-    repo = UserRepository(db)
-    user = repo.get_by_id(user_id)
+async def get_user(user_id: int, current_user: User = Depends(require_self), db=Depends(get_db)):
+    user = UserRepository(db).get_by_id(user_id)
     if not user:
         raise HTTPException(status_code=404, detail="User not found")
     return user
 
 
 @app.post("/users/{user_id}/topics/{topic_id}")
-async def subscribe_to_topic(user_id: int, topic_id: int, db=Depends(get_db)):
-    """Подписать пользователя на топик (экран выбора тем при регистрации)"""
+async def subscribe_to_topic(
+    user_id: int, topic_id: int, current_user: User = Depends(require_self), db=Depends(get_db)
+):
+    """Подписать текущего пользователя на топик (экран выбора тем при регистрации)"""
     user_repo = UserRepository(db)
     topic_repo = TopicRepository(db)
 
-    if not user_repo.get_by_id(user_id):
-        raise HTTPException(status_code=404, detail="User not found")
     if not topic_repo.get_by_id(topic_id):
         raise HTTPException(status_code=404, detail="Topic not found")
 
@@ -375,7 +377,9 @@ async def subscribe_to_topic(user_id: int, topic_id: int, db=Depends(get_db)):
 
 
 @app.delete("/users/{user_id}/topics/{topic_id}")
-async def unsubscribe_from_topic(user_id: int, topic_id: int, db=Depends(get_db)):
+async def unsubscribe_from_topic(
+    user_id: int, topic_id: int, current_user: User = Depends(require_self), db=Depends(get_db)
+):
     repo = UserRepository(db)
     if not repo.unsubscribe(user_id, topic_id):
         raise HTTPException(status_code=404, detail="Subscription not found")
@@ -383,42 +387,22 @@ async def unsubscribe_from_topic(user_id: int, topic_id: int, db=Depends(get_db)
 
 
 @app.get("/users/{user_id}/topics", response_model=list[TopicResponse])
-async def get_user_topics(user_id: int, db=Depends(get_db)):
-    """Топики, на которые подписан пользователь"""
+async def get_user_topics(user_id: int, current_user: User = Depends(require_self), db=Depends(get_db)):
+    """Топики, на которые подписан текущий пользователь"""
     repo = UserRepository(db)
-    if not repo.get_by_id(user_id):
-        raise HTTPException(status_code=404, detail="User not found")
     return list(repo.list_topics(user_id))
 
 
-@app.post("/summarize-news", response_class=PlainTextResponse)
-def summarize_news(payload: SummarizeNewsRequest) -> PlainTextResponse:
-    if not payload.articles:
-        raise HTTPException(status_code=400, detail="articles must not be empty")
-
-    try:
-        summary = run_opencode_news_summary(payload)
-    except OpenCodeTimeoutError as exc:
-        raise HTTPException(status_code=504, detail=str(exc)) from exc
-    except OpenCodeInvalidOutputError as exc:
-        raise HTTPException(status_code=502, detail="Summarization model returned an invalid response") from exc
-    except OpenCodeError as exc:
-        raise HTTPException(status_code=502, detail="Summarization service failed") from exc
-
-    return PlainTextResponse(summary, media_type="text/plain; charset=utf-8")
-
-
 @app.get("/users/{user_id}/feed")
-async def get_user_feed(user_id: int, limit_per_topic: int = 20, db=Depends(get_db)):
+async def get_user_feed(
+    user_id: int, limit_per_topic: int = 20, current_user: User = Depends(require_self), db=Depends(get_db)
+):
     """
-    Персональная лента: статьи по всем топикам, на которые подписан пользователь,
-    отсортированные по дате, топики помечены явно.
+    Персональная лента текущего пользователя: статьи по всем топикам, на
+    которые он подписан, отсортированные по дате.
     """
     user_repo = UserRepository(db)
     topic_repo = TopicRepository(db)
-
-    if not user_repo.get_by_id(user_id):
-        raise HTTPException(status_code=404, detail="User not found")
 
     topics = user_repo.list_topics(user_id)
     feed = []
@@ -440,6 +424,23 @@ async def get_user_feed(user_id: int, limit_per_topic: int = 20, db=Depends(get_
 
     feed.sort(key=lambda a: a["created_at"], reverse=True)
     return {"user_id": user_id, "topics_count": len(topics), "total": len(feed), "feed": feed}
+
+
+@app.post("/summarize-news", response_class=PlainTextResponse)
+def summarize_news(payload: SummarizeNewsRequest) -> PlainTextResponse:
+    if not payload.articles:
+        raise HTTPException(status_code=400, detail="articles must not be empty")
+
+    try:
+        summary = run_opencode_news_summary(payload)
+    except OpenCodeTimeoutError as exc:
+        raise HTTPException(status_code=504, detail=str(exc)) from exc
+    except OpenCodeInvalidOutputError as exc:
+        raise HTTPException(status_code=502, detail="Summarization model returned an invalid response") from exc
+    except OpenCodeError as exc:
+        raise HTTPException(status_code=502, detail="Summarization service failed") from exc
+
+    return PlainTextResponse(summary, media_type="text/plain; charset=utf-8")
 
 
 if __name__ == "__main__":

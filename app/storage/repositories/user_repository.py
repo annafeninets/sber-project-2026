@@ -16,11 +16,11 @@ class UserRepository(BaseRepository):
         stmt = select(User).where(User.email == email)
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def get_or_create(self, email: str) -> User:
-        existing = self.get_by_email(email)
-        if existing:
-            return existing
-        user = User(email=email)
+    def create(self, email: str, hashed_password: str) -> User:
+        """
+        Регистрация нового пользователя.
+        """
+        user = User(email=email, hashed_password=hashed_password)
         self.db.add(user)
         self.commit()
         self.db.refresh(user)
