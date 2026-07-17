@@ -9,11 +9,14 @@
 
 import asyncio
 import uuid
+from datetime import datetime, timedelta
 from typing import Any
 
 from pydantic import HttpUrl, ValidationError
 
 from app.config.logging import logger
+from app.config.settings import settings
+from app.core.models import Story
 from app.core.schemas import StoryBase
 from app.discovery.clients.service import DiscoveryService
 from app.ingestion.pipeline import process_articles
@@ -22,6 +25,7 @@ from app.opencode_runner import (
     OpenCodeTimeoutError,
     run_opencode_news_summary,
 )
+from app.processing import story_linker
 from app.processing.clustering import story_builder
 from app.processing.embeddings import embedding_model
 from app.schemas import Article, SummarizeNewsRequest
@@ -153,9 +157,18 @@ def _persist_stories(stories: list[dict[str, Any]], topic_label: str | None = No
     """
     Сохраняет кластеры, построенные story_builder'ом, в Postgres (Story + StoryArticle).
 
-    Пока что каждый прогон создаёт новые Story "с нуля" — статьи о
-    продолжающемся событии из разных прогонов не объединяются в одну историю
-    автоматически.
+    Сквозной story-tracking между прогонами: прежде чем создать новую Story,
+    каждый новый кластер сверяется по косинусной близости centroid'а его
+    эмбеддингов с centroid'ами уже существующих, недавно обновлявшихся Story
+    (см. app.processing.story_linker и STORY_MATCH_* в настройках). Если
+    находится достаточно похожая история — статьи добавляются в неё (и её
+    centroid пересчитывается), а не создают отдельную запись. Так статья про
+    продолжающееся событие, пришедшая в другом прогоне discovery (например,
+    завтра), пополняет ту же Story, а не порождает дубликат.
+
+    Если STORY_MATCH_ENABLED выключен или для кластера не нашлось эмбеддингов
+    (не должно происходить в норме, но не должно и падать) — поведение
+    полностью совпадает со старым: каждый кластер становится новой Story.
     """
     if not stories:
         return []
@@ -163,9 +176,48 @@ def _persist_stories(stories: list[dict[str, Any]], topic_label: str | None = No
     saved_ids: list[int] = []
     with get_db() as db:
         story_repo = StoryRepository(db)
+
+        candidates: list[Story] = []
+        if settings.STORY_MATCH_ENABLED:
+            cutoff = datetime.utcnow() - timedelta(days=settings.STORY_MATCH_LOOKBACK_DAYS)
+            candidates = list(story_repo.list_recent_with_centroid(cutoff))
+
         for story in stories:
             articles = story.get("articles", [])
             if not articles:
+                continue
+
+            cluster_embeddings = [a["embedding"] for a in articles if a.get("embedding") is not None]
+            centroid = story_linker.compute_centroid(cluster_embeddings)
+
+            matched_story = (
+                story_linker.find_matching_story(
+                    candidates,
+                    centroid,
+                    similarity_threshold=settings.STORY_MATCH_SIMILARITY_THRESHOLD,
+                )
+                if centroid is not None
+                else None
+            )
+
+            if matched_story:
+                added = 0
+                for article in articles:
+                    article_id = article.get("id")
+                    if article_id and not story_repo.has_article(matched_story.id, article_id):
+                        story_repo.add_article_to_story(matched_story.id, article_id)
+                        added += 1
+
+                merged_centroid, merged_count = story_linker.merge_centroid(
+                    matched_story.centroid_embedding, matched_story.article_count, cluster_embeddings
+                )
+                story_repo.update_centroid(matched_story, merged_centroid, merged_count)
+
+                logger.info(
+                    f"Merged {added} new article(s) into existing story {matched_story.id} "
+                    "(cross-run story continuation, not a new cluster)"
+                )
+                saved_ids.append(matched_story.id)
                 continue
 
             cluster_id = f"{uuid.uuid4().hex[:16]}"
@@ -183,10 +235,18 @@ def _persist_stories(stories: list[dict[str, Any]], topic_label: str | None = No
                 if article_id:
                     story_repo.add_article_to_story(db_story.id, article_id)
 
+            if centroid is not None:
+                story_repo.set_centroid(db_story, centroid, len(cluster_embeddings))
+                # Доступна как кандидат для дальнейших кластеров этого же
+                # прогона — редкий случай, когда DBSCAN не смог объединить их
+                # сам, но по смыслу они всё же про одно и то же событие.
+                candidates.append(db_story)
+
             saved_ids.append(db_story.id)
 
-    logger.info(f"Persisted {len(saved_ids)} stories to Postgres")
-    return saved_ids
+    unique_saved_ids = list(dict.fromkeys(saved_ids))
+    logger.info(f"Persisted/updated {len(unique_saved_ids)} unique stories in Postgres")
+    return unique_saved_ids
 
 
 def _to_http_url(value: str | None) -> HttpUrl | None:
@@ -215,6 +275,7 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_
 
     with get_db() as db:
         story_repo = StoryRepository(db)
+
         stories = [s for s in (story_repo.get_by_id(sid) for sid in story_ids) if s is not None]
         stories.sort(key=lambda s: len(s.articles), reverse=True)
         stories = stories[:max_stories]
@@ -251,11 +312,6 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_
             try:
                 request = SummarizeNewsRequest(articles=article_objects, target_language="ru", top_k=5)
 
-                request = SummarizeNewsRequest(
-                    articles=article_objects,
-                    target_language="ru",
-                    top_k=5
-                )
                 summary = run_opencode_news_summary(request)
 
                 story.summary = summary
@@ -274,20 +330,25 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_
     logger.info("Summarization complete")
 
 
-async def run_search(query: str, limit: int = 50) -> dict[str, Any]:
+async def run_search(query: str, limit: int = 50, summarize: bool = True) -> dict[str, Any]:
     """
     Поиск по запросу пользователя. Находит существующий топик с таким же query
     (повторный поиск по той же теме копит статьи в один пул) либо создаёт новый.
+
+    summarize=True по умолчанию: пользователь, который явно что-то ищет, ждёт
+    готовое саммари истории, а не только сырые статьи. Раньше здесь был
+    захардкожен summarize=False — пользовательский поиск и ручной прогон
+    топика (run_topic) вообще переставали суммаризировать свои истории.
     """
     with get_db() as db:
         topic_repo = TopicRepository(db)
         topic = topic_repo.get_or_create(query=query, is_system=False)
         topic_id = topic.id
 
-    return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit, summarize=False)
+    return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit, summarize=summarize)
 
 
-async def run_topic(topic_id: int, limit: int = 80) -> dict[str, Any]:
+async def run_topic(topic_id: int, limit: int = 80, summarize: bool = True) -> dict[str, Any]:
     """Прогон discovery по конкретному топику из базы (например, по кнопке 'обновить')."""
     with get_db() as db:
         topic_repo = TopicRepository(db)
@@ -296,7 +357,7 @@ async def run_topic(topic_id: int, limit: int = 80) -> dict[str, Any]:
             raise ValueError(f"Topic {topic_id} not found")
         query = topic.query
 
-    return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit, summarize=False)
+    return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit, summarize=summarize)
 
 
 async def run_all_active_topics(limit_per_topic: int = 50) -> dict[str, Any]:

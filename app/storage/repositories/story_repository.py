@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from datetime import datetime
 
 from sqlalchemy import select
 
@@ -28,6 +29,41 @@ class StoryRepository(BaseRepository):
         self.db.add(association)
         self.commit()
 
+    def has_article(self, story_id: int, article_id: int) -> bool:
+        """
+        Нужно перед добавлением статьи в существующую Story.
+        """
+        return self.db.get(StoryArticle, {"story_id": story_id, "article_id": article_id}) is not None
+
     def list_recent(self, limit: int = 20) -> Sequence[Story]:
         stmt = select(Story).order_by(Story.created_at.desc()).limit(limit)
         return self.db.execute(stmt).scalars().all()
+
+    def list_recent_with_centroid(self, updated_after: datetime) -> Sequence[Story]:
+        """
+        Кандидаты на "продолжение" новым кластером: истории, у которых уже
+        посчитан centroid_embedding и которые обновлялись не раньше
+        updated_after, давно неактивные истории намеренно не попадают в сверку.
+        """
+        stmt = select(Story).where(
+            Story.centroid_embedding.is_not(None),
+            Story.updated_at >= updated_after,
+        )
+        return self.db.execute(stmt).scalars().all()
+
+    def set_centroid(self, story: Story, centroid: list[float] | None, article_count: int) -> None:
+        """Задать centroid новой Story сразу после её создания."""
+        story.centroid_embedding = centroid
+        story.article_count = article_count
+        self.commit()
+
+    def update_centroid(self, story: Story, centroid: list[float], article_count: int) -> None:
+        """
+        Обновить centroid существующей Story после того, как в неё добавлены
+        статьи из нового прогона discovery. updated_at обновляется явно, чтобы гарантированно отразить момент
+        именно этого слияния.
+        """
+        story.centroid_embedding = centroid
+        story.article_count = article_count
+        story.updated_at = datetime.utcnow()
+        self.commit()
