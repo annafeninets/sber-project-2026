@@ -58,6 +58,9 @@ async function waitForNews({ startCollection = false } = {}) {
       if (pollingCancelled) break
       if (taskId) {
         const job = await topics.collectionStatus(taskId)
+        if (attempt > 0 && attempt % 2 === 0) {
+          try { await news.refreshFeed(topicId.value, apiFilters()) } catch (_) {}
+        }
         if (job.status === 'failure') throw new Error(job.error || 'Collection failed')
         if (job.status === 'success') {
           await applyFilters()
@@ -125,10 +128,7 @@ onBeforeUnmount(() => {
       <div>
         <NButton text @click="router.push('/')">← Все темы</NButton>
         <NSpace align="center" justify="space-between">
-          <div>
-            <h2 style="margin: 8px 0 0;">{{ currentTopic?.name || 'Лента' }}</h2>
-            <div style="color: var(--text-color-3); margin-top: 4px;">Свежесть — основной порядок, важность уточняет выдачу.</div>
-          </div>
+          <h2 style="margin: 8px 0 0;">{{ currentTopic?.name || 'Лента' }}</h2>
           <NButton type="primary" :loading="waitingForNews" @click="waitForNews({ startCollection: true })">
             Обновить новости
           </NButton>
