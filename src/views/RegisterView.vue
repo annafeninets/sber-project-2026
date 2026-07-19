@@ -8,7 +8,7 @@ const router = useRouter()
 const message = useMessage()
 const auth = useAuthStore()
 
-const form = ref({ email: '', password: '' })
+const form = ref({ email: '', password: '', passwordConfirm: '' })
 const loading = ref(false)
 
 async function handleSubmit() {
@@ -16,10 +16,14 @@ async function handleSubmit() {
     message.error('Пароль минимум 8 символов')
     return
   }
+  if (form.value.password !== form.value.passwordConfirm) {
+    message.error('Пароли не совпадают')
+    return
+  }
   loading.value = true
   try {
-    await auth.register(form.value.email, form.value.password)
-    message.success('Регистрация успешна')
+    await auth.register(form.value.email.trim().toLowerCase(), form.value.password)
+    message.success('Аккаунт создан — вы уже вошли')
     router.replace('/')
   } catch (e) {
     const msg = e.response?.data?.error?.message || 'Ошибка регистрации'
@@ -35,10 +39,13 @@ async function handleSubmit() {
     <NCard title="Регистрация">
       <NForm @submit.prevent="handleSubmit">
         <NFormItem label="Email">
-          <NInput v-model:value="form.email" type="text" placeholder="you@example.com" />
+          <NInput v-model:value="form.email" type="text" autocomplete="email" placeholder="you@example.com" />
         </NFormItem>
         <NFormItem label="Пароль">
-          <NInput v-model:value="form.password" type="password" show-password-on="click" placeholder="минимум 8 символов" />
+          <NInput v-model:value="form.password" type="password" autocomplete="new-password" show-password-on="click" placeholder="минимум 8 символов" />
+        </NFormItem>
+        <NFormItem label="Повторите пароль">
+          <NInput v-model:value="form.passwordConfirm" type="password" autocomplete="new-password" show-password-on="click" placeholder="тот же пароль ещё раз" />
         </NFormItem>
         <NSpace vertical>
           <NButton type="primary" block :loading="loading" @click="handleSubmit">Зарегистрироваться</NButton>

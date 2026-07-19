@@ -30,10 +30,15 @@
 { "email": "user@example.org", "password": "at-least-8-characters" }
 ```
 
-Ответ `201`:
+Ответ `201` одновременно создаёт сессию и устанавливает refresh cookie:
 
 ```json
-{ "id": "42", "email": "user@example.org", "displayName": "user" }
+{
+  "user": { "id": "42", "email": "user@example.org", "displayName": "user" },
+  "accessToken": "eyJ...",
+  "tokenType": "bearer",
+  "expiresIn": 1200
+}
 ```
 
 `409`, если email уже занят. Старый demo-аккаунт с этим email при первой регистрации получает новый пароль.
@@ -61,6 +66,14 @@
 ```json
 { "id": "42", "email": "user@example.org", "displayName": "user" }
 ```
+
+### `PUT /api/auth/password`
+
+```json
+{ "newPassword": "at-least-8-characters" }
+```
+
+Ответ `204`; все refresh-сессии пользователя отзываются.
 
 ## Topics
 
@@ -119,12 +132,21 @@
 ### `GET /api/jobs/:taskId`
 
 ```json
-{ "taskId": "uuid", "status": "pending|started|success|failure", "result": {} }
+{
+  "taskId": "uuid",
+  "status": "queued|started|progress|success|failure",
+  "phase": "translating",
+  "progress": 52,
+  "message": "Переводим статьи",
+  "result": {}
+}
 ```
 
 ## News
 
-### `GET /api/news?topic=7&page=1&pageSize=20`
+### `GET /api/news?topic=7&page=1&pageSize=20&q=&source=&dateFrom=&dateTo=&sort=newest&importantOnly=false`
+
+`newest` сортирует прежде всего по дате публикации, затем по важности. `important` меняет эти ключи местами.
 
 ```json
 {
@@ -139,7 +161,11 @@
       "sourceUrl": "https://publisher.example/article",
       "publishedAt": "2026-07-19T10:00:00",
       "source": "Publisher",
-      "read": false
+      "read": false,
+      "importanceScore": 0.72,
+      "summaryGeneratedBy": "ai",
+      "originalLanguage": "en",
+      "translated": true
     }
   ],
   "page": 1,
@@ -172,6 +198,16 @@
 ```
 
 Обе операции идемпотентны, состояние хранится в PostgreSQL отдельно для каждого пользователя.
+
+## Stories
+
+### `GET /api/stories?topic=7`
+
+Возвращает доступные пользователю сюжеты, отсортированные по дате последней публикации и важности.
+
+### `GET /api/stories/:id`
+
+Возвращает AI-итог сюжета, число публикаций/источников и карточки входящих статей.
 
 ## Совместимость изменений
 

@@ -5,9 +5,7 @@ export async function list() {
 }
 
 export async function create(payload) {
-  const response = await http.post('/topics', payload)
-  const collection = await run(response.data.id)
-  return { ...response.data, collectionStatus: collection.status, taskId: collection.taskId }
+  return http.post('/topics', payload).then((response) => response.data)
 }
 
 export function run(id) {
@@ -28,4 +26,8 @@ export function subscribe(id) {
 
 export function unsubscribe(id) {
   return http.delete(`/topics/${id}/subscribe`).then((r) => r.data)
+}
+
+export function sources(id) {
+  return http.get(`/topics/${id}/sources`).then((r) => r.data.items)
 }

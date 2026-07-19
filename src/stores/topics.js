@@ -5,6 +5,7 @@ export const useTopicsStore = defineStore('topics', {
   state: () => ({
     fixedTopics: [],
     userTopics: [],
+    jobsByTopic: {},
     status: 'idle',
   }),
   getters: {
@@ -51,10 +52,23 @@ export const useTopicsStore = defineStore('topics', {
         topic.collectionStatus = result.status
         topic.taskId = result.taskId
       }
+      this.jobsByTopic[id] = {
+        taskId: result.taskId,
+        status: result.status,
+        phase: 'queued',
+        progress: 0,
+        message: 'Задача поставлена в очередь',
+      }
       return result
     },
     async collectionStatus(taskId) {
-      return topicsApi.job(taskId)
+      const job = await topicsApi.job(taskId)
+      const topicId = Object.keys(this.jobsByTopic).find((id) => this.jobsByTopic[id]?.taskId === taskId)
+      if (topicId) this.jobsByTopic[topicId] = { ...this.jobsByTopic[topicId], ...job }
+      return job
+    },
+    async sources(id) {
+      return topicsApi.sources(id)
     },
     async deleteCustom(id) {
       await topicsApi.remove(id)

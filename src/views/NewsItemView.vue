@@ -1,7 +1,7 @@
 <script setup>
 import { onMounted, onBeforeUnmount, ref, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { NSpace, NButton, NSpin, useMessage } from 'naive-ui'
+import { NSpace, NButton, NSpin, NAlert, NTag, useMessage } from 'naive-ui'
 import AppLayout from '../components/AppLayout.vue'
 import ReadBadge from '../components/ReadBadge.vue'
 import TopicChip from '../components/TopicChip.vue'
@@ -63,6 +63,10 @@ function formatDate(iso) {
       <NSpace align="center">
         <TopicChip v-if="news.currentNews.topic" :topic="news.currentNews.topic" />
         <ReadBadge :read="news.currentNews.read" />
+        <NTag v-if="news.currentNews.translated" type="info" size="small">
+          переведено с {{ news.currentNews.originalLanguage }}
+        </NTag>
+        <NTag v-if="news.currentNews.importanceScore >= 0.45" type="warning" size="small">важное</NTag>
       </NSpace>
 
       <img
@@ -82,6 +86,10 @@ function formatDate(iso) {
           {{ news.currentNews.source }}
         </span>
       </NSpace>
+
+      <NAlert type="success" :title="news.currentNews.summaryGeneratedBy === 'ai' ? 'Кратко — AI-редактор' : 'Кратко'">
+        {{ news.currentNews.summary }}
+      </NAlert>
 
       <article>
         <p v-for="(para, i) in news.currentNews.body" :key="i" style="line-height: 1.7;">

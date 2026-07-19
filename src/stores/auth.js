@@ -36,8 +36,10 @@ export const useAuthStore = defineStore('auth', {
     async register(email, password) {
       this.status = 'loading'
       try {
-        await authApi.register({ email, password })
-        await this.login(email, password)
+        const { accessToken, user } = await authApi.register({ email, password })
+        this.accessToken = accessToken
+        this.user = user
+        localStorage.setItem(ACCESS_KEY, accessToken)
         this.status = 'idle'
       } catch (e) {
         this.status = 'error'
@@ -62,6 +64,10 @@ export const useAuthStore = defineStore('auth', {
       this.user = null
       this.accessToken = null
       localStorage.removeItem(ACCESS_KEY)
+    },
+    async changePassword(newPassword) {
+      await authApi.changePassword(newPassword)
+      await this.logout()
     },
     clearSession() {
       this.user = null

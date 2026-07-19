@@ -22,10 +22,13 @@ async function handleLogout() {
   <NLayoutHeader bordered style="height: 64px; display: flex; align-items: center; padding: 0 24px;">
     <NSpace align="center" justify="space-between" style="width: 100%;">
       <RouterLink to="/" style="font-weight: 700; font-size: 20px; color: inherit; text-decoration: none;">
-        Новости
+        AI Новости
       </RouterLink>
       <NSpace align="center">
+        <NButton text @click="router.push('/')">Темы</NButton>
+        <NButton text @click="router.push('/stories')">Сюжеты</NButton>
         <NText depth="3" style="font-size: 13px;">{{ displayName }}</NText>
+        <NButton size="small" quaternary @click="router.push('/settings')">Настройки</NButton>
         <NButton size="small" quaternary @click="handleLogout">Выйти</NButton>
         <ThemeToggle />
       </NSpace>

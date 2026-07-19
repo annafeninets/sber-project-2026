@@ -15,7 +15,7 @@ const loading = ref(false)
 async function handleSubmit() {
   loading.value = true
   try {
-    await auth.login(form.value.email, form.value.password)
+    await auth.login(form.value.email.trim().toLowerCase(), form.value.password)
     message.success('Вход выполнен')
     const redirect = route.query.redirect || '/'
     router.replace(redirect)
@@ -33,10 +33,10 @@ async function handleSubmit() {
     <NCard title="Вход">
       <NForm @submit.prevent="handleSubmit">
         <NFormItem label="Email">
-          <NInput v-model:value="form.email" type="text" placeholder="you@example.com" />
+          <NInput v-model:value="form.email" type="text" autocomplete="email" placeholder="you@example.com" />
         </NFormItem>
         <NFormItem label="Пароль">
-          <NInput v-model:value="form.password" type="password" show-password-on="click" />
+          <NInput v-model:value="form.password" type="password" autocomplete="current-password" show-password-on="click" />
         </NFormItem>
         <NSpace vertical>
           <NButton type="primary" block :loading="loading" @click="handleSubmit">Войти</NButton>

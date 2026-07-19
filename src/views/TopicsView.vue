@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
-  NSpace, NButton, NInput, NCard, NGrid, NGridItem, NEmpty, NSpin, useMessage, useDialog,
+  NSpace, NButton, NInput, NCard, NGrid, NGridItem, NEmpty, NSpin, NAlert, NText, useMessage, useDialog,
 } from 'naive-ui'
 import AppLayout from '../components/AppLayout.vue'
 import TopicCard from '../components/TopicCard.vue'
@@ -46,7 +46,7 @@ async function createTag() {
   try {
     const topic = await topics.createCustom(name)
     newTagName.value = ''
-    message.success('Тема добавлена, новости собираются')
+    message.success('Тема добавлена. Запустите обновление ленты вручную')
     router.push(`/topics/${topic.id}`)
   } catch (e) {
     const msg = e.response?.data?.error?.message || 'Не удалось создать тему'
@@ -78,6 +78,20 @@ function confirmDelete(topic) {
 <template>
   <AppLayout>
     <NSpace vertical size="large">
+      <NCard>
+        <NSpace vertical size="small">
+          <NText style="font-size: 24px; font-weight: 700;">Соберите свою новостную ленту</NText>
+          <NText depth="3">
+            Выберите готовые темы или создайте свою. Новости обновляются только по вашей кнопке:
+            агент найдёт публикации, переведёт их на русский, подготовит краткие содержания и объединит в сюжеты.
+          </NText>
+        </NSpace>
+      </NCard>
+
+      <NAlert v-if="topics.fixedTopics.length && topics.subscribedTopics.length === 0" type="info" title="Первый шаг">
+        Подпишитесь хотя бы на одну стартовую тему, затем откройте её и нажмите «Обновить новости».
+      </NAlert>
+
       <NCard title="Создать свою тему">
         <NSpace>
           <NInput

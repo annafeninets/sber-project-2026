@@ -1,7 +1,7 @@
 import { http } from './http'
 
-export async function list({ topic, page = 1, pageSize = 20 }) {
-  return http.get('/news', { params: { topic, page, pageSize } }).then((response) => response.data)
+export async function list({ topic, page = 1, pageSize = 20, ...filters }) {
+  return http.get('/news', { params: { topic, page, pageSize, ...filters } }).then((response) => response.data)
 }
 
 export function get(id) {

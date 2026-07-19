@@ -6,15 +6,23 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['toggle-subscribe', 'delete'])
+
+function formatDate(value) {
+  if (!value) return 'ещё не обновлялась'
+  return new Date(value).toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
 </script>
 
 <template>
   <NCard hoverable>
     <NSpace align="center" justify="space-between">
       <NSpace align="center">
-        <span style="font-weight: 600;">{{ topic.name }}</span>
+        <NSpace vertical :size="2">
+          <span style="font-weight: 600;">{{ topic.name }}</span>
+          <span style="font-size: 12px; color: var(--text-color-3);">Обновление: {{ formatDate(topic.lastRunAt) }}</span>
+        </NSpace>
         <NTag :type="topic.kind === 'user' ? 'info' : 'default'" size="small">
-          {{ topic.kind === 'user' ? 'мой тег' : 'тема' }}
+          {{ topic.kind === 'user' ? 'моя тема' : 'стартовая тема' }}
         </NTag>
       </NSpace>
       <NSpace align="center">

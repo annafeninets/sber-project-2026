@@ -7,7 +7,9 @@ import AppHeader from './AppHeader.vue'
   <NLayout position="absolute">
     <AppHeader />
     <NLayoutContent style="padding: 24px;">
-      <slot />
+      <main style="max-width: 1180px; margin: 0 auto;">
+        <slot />
+      </main>
     </NLayoutContent>
   </NLayout>
 </template>

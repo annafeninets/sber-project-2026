@@ -19,3 +19,7 @@ export function logout() {
 export function me() {
   return http.get('/auth/me').then((r) => r.data)
 }
+
+export function changePassword(newPassword) {
+  return http.put('/auth/password', { newPassword })
+}

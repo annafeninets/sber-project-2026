@@ -7,6 +7,9 @@ const routes = [
   { path: '/', name: 'topics', component: () => import('../views/TopicsView.vue'), meta: { auth: true } },
   { path: '/topics/:topicId', name: 'feed', component: () => import('../views/FeedView.vue'), meta: { auth: true } },
   { path: '/news/:newsId', name: 'news', component: () => import('../views/NewsItemView.vue'), meta: { auth: true } },
+  { path: '/stories', name: 'stories', component: () => import('../views/StoriesView.vue'), meta: { auth: true } },
+  { path: '/stories/:storyId', name: 'story', component: () => import('../views/StoryView.vue'), meta: { auth: true } },
+  { path: '/settings', name: 'settings', component: () => import('../views/SettingsView.vue'), meta: { auth: true } },
   { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/NotFoundView.vue') },
 ]
 

@@ -6,6 +6,7 @@ export const useNewsStore = defineStore('news', {
     feedsByTopic: {},
     currentNews: null,
     currentLoading: false,
+    filtersByTopic: {},
   }),
   actions: {
     ensureFeed(topicId) {
@@ -28,7 +29,12 @@ export const useNewsStore = defineStore('news', {
       feed.error = false
       try {
         const targetPage = page || feed.page + 1
-        const res = await newsApi.list({ topic: topicId, page: targetPage, pageSize: feed.pageSize })
+        const res = await newsApi.list({
+          topic: topicId,
+          page: targetPage,
+          pageSize: feed.pageSize,
+          ...(this.filtersByTopic[topicId] || {}),
+        })
         feed.items.push(...res.items)
         feed.page = res.page
         feed.hasMore = !!res.hasMore
@@ -39,7 +45,8 @@ export const useNewsStore = defineStore('news', {
         feed.loading = false
       }
     },
-    async refreshFeed(topicId) {
+    async refreshFeed(topicId, filters) {
+      if (filters) this.filtersByTopic[topicId] = { ...filters }
       this.feedsByTopic[topicId] = {
         items: [],
         page: 0,
