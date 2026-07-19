@@ -10,6 +10,7 @@
 import asyncio
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Any
 
 import numpy as np
@@ -40,7 +41,7 @@ async def run_discovery_cycle(
     topic_id: int | None = None,
     limit: int = 80,
     summarize: bool = True,
-    max_stories_to_summarize: int = 5,
+    max_stories_to_summarize: int = 2,
     progress_callback: Callable[[str, int, str], None] | None = None,
 ) -> dict[str, Any]:
     """
@@ -60,10 +61,19 @@ async def run_discovery_cycle(
     )
 
     _report(progress_callback, "extracting", 15, f"Найдено публикаций: {len(raw_articles)}")
+
+    def link_saved_article(article_id: int) -> None:
+        if topic_id is None:
+            return
+        with get_db() as db:
+            TopicRepository(db).link_article(topic_id, article_id)
+
+    process_kwargs: dict[str, Any] = {}
     if progress_callback:
-        processed = await process_articles(raw_articles, progress_callback=progress_callback)
-    else:
-        processed = await process_articles(raw_articles)
+        process_kwargs["progress_callback"] = progress_callback
+    if topic_id is not None:
+        process_kwargs["article_saved_callback"] = link_saved_article
+    processed = await process_articles(raw_articles, **process_kwargs)
 
     matched_article_ids: set[int] = {article["id"] for article in processed if article.get("id")}
     if topic_id:
@@ -97,7 +107,7 @@ async def run_discovery_cycle(
     story_ids_to_summarize = list(saved_story_ids)
     if summarize and topic_id:
         with get_db() as db:
-            pending_story_ids = [story.id for story in StoryRepository(db).list_without_summary(topic_id, limit=5)]
+            pending_story_ids = [story.id for story in StoryRepository(db).list_without_summary(topic_id, limit=2)]
         story_ids_to_summarize = list(dict.fromkeys([*saved_story_ids, *pending_story_ids]))
 
     if summarize and story_ids_to_summarize:
@@ -136,30 +146,35 @@ def _report(
 
 
 def _index_articles(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    indexed = []
-    for article in articles:
-        article_id = article.get("id")
-        try:
-            embedding = embedding_model.get_embedding(article.get("text", "")[:2000])
-            point_id = qdrant_client.add_article(
-                vector=embedding,
-                payload={
+    if not articles:
+        return []
+    try:
+        embeddings = embedding_model.get_embeddings([article.get("text", "")[:2000] for article in articles])
+        batch = [
+            {
+                "vector": embedding,
+                "payload": {
                     "title": article.get("title"),
                     "url": article.get("url"),
                     "source": article.get("source"),
                     "language": article.get("language"),
                     "original_language": article.get("original_language"),
                 },
-                article_id=article_id,
-            )
-            if article_id:
-                with get_db() as db:
-                    ArticleRepository(db).update_embedding(article_id, point_id)
+                "article_id": article.get("id"),
+            }
+            for article, embedding in zip(articles, embeddings, strict=True)
+        ]
+        point_ids = qdrant_client.add_articles(batch)
+        for article, embedding, point_id in zip(articles, embeddings, point_ids, strict=True):
             article["embedding"] = embedding
-            indexed.append(article)
-        except Exception as exc:
-            logger.exception(f"Failed to index article {article_id}: {exc}")
-    return indexed
+            if article.get("id"):
+                with get_db() as db:
+                    ArticleRepository(db).update_embedding(article["id"], point_id)
+        logger.info(f"Indexed {len(articles)} articles in one embedding/Qdrant batch")
+        return articles
+    except Exception as exc:
+        logger.exception(f"Failed to index article batch: {exc}")
+        return []
 
 
 def _repair_pending_embeddings(skip_ids: set[int], limit: int = 50) -> None:
@@ -303,12 +318,13 @@ def _to_http_url(value: str | None) -> HttpUrl | None:
         return None
 
 
-def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_per_story: int = 15) -> None:
+def _summarize_stories(story_ids: list[int], max_stories: int = 2, max_articles_per_story: int = 15) -> None:
     """
     Генерирует суммаризацию для историй через OpenCode.
 
-    Синхронная функция — вызывается через asyncio.to_thread, чтобы не блокировать
-    event loop на время последовательных subprocess-вызовов OpenCode.
+    Синхронная функция вызывается через asyncio.to_thread. Два крупнейших
+    многосоставных сюжета обрабатываются параллельно; одиночные кластеры уже
+    представлены саммари статьи и не требуют отдельного вызова модели.
 
     Саммаризируются не все story_ids, а только первые max_stories по размеру
     кластера (сортировка по количеству статей, по убыванию) — иначе прогон с
@@ -317,59 +333,63 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_
     if not story_ids:
         return
 
+    requests: list[tuple[int, SummarizeNewsRequest]] = []
     with get_db() as db:
         story_repo = StoryRepository(db)
+        stories = [story for story in (story_repo.get_by_id(story_id) for story_id in story_ids) if story]
+        # A one-article cluster already has an article summary; a second model call
+        # would repeat the same information and was the largest avoidable delay.
+        stories = [story for story in stories if not story.summary and len(story.articles) >= 2]
+        stories.sort(key=lambda story: len(story.articles), reverse=True)
 
-        stories = [s for s in (story_repo.get_by_id(sid) for sid in story_ids) if s is not None]
-        stories.sort(key=lambda s: len(s.articles), reverse=True)
-        stories = stories[:max_stories]
-
-        for story in stories:
-            articles = story.articles[:max_articles_per_story]
-            if not articles:
-                continue
-
+        for story in stories[:max_stories]:
             article_objects = []
-            for a in articles:
-                url = _to_http_url(a.url)
+            for article in story.articles[:max_articles_per_story]:
+                url = _to_http_url(article.url)
                 if not url:
                     continue
-
                 article_objects.append(
                     Article(
-                        title=a.title or "Untitled",
+                        title=article.title or "Untitled",
                         url=url,
-                        source=a.source or "unknown",
-                        published_at=a.published_date.isoformat() if a.published_date else None,
-                        language=a.language or "en",
-                        description=getattr(a, "description", None),
-                        text=getattr(a, "content", None),
+                        source=article.source or "unknown",
+                        published_at=article.published_date.isoformat() if article.published_date else None,
+                        language=article.language or "en",
+                        description=getattr(article, "description", None),
+                        text=getattr(article, "content", None),
                     )
                 )
+            if article_objects:
+                requests.append(
+                    (story.id, SummarizeNewsRequest(articles=article_objects, target_language="ru", top_k=1))
+                )
 
-            if not article_objects:
-                logger.warning(f"Story {story.id} has no articles with valid URLs, skipping")
-                continue
+    if not requests:
+        logger.info("No multi-article stories require an AI summary")
+        return
 
-            logger.info(f"Summarizing story {story.id} with {len(article_objects)} articles")
-
+    summaries: dict[int, str] = {}
+    with ThreadPoolExecutor(max_workers=min(2, len(requests))) as executor:
+        futures = {executor.submit(run_opencode_news_summary, request): story_id for story_id, request in requests}
+        for future in as_completed(futures):
+            story_id = futures[future]
             try:
-                request = SummarizeNewsRequest(articles=article_objects, target_language="ru", top_k=1)
+                summaries[story_id] = future.result()
+            except OpenCodeTimeoutError as exc:
+                logger.error(f"Timeout summarizing story {story_id}: {exc}")
+            except OpenCodeError as exc:
+                logger.error(f"OpenCode error summarizing story {story_id}: {exc}")
+            except Exception as exc:
+                logger.error(f"Unexpected error summarizing story {story_id}: {exc}")
 
-                summary = run_opencode_news_summary(request)
-
+    with get_db() as db:
+        story_repo = StoryRepository(db)
+        for story_id, summary in summaries.items():
+            story = story_repo.get_by_id(story_id)
+            if story:
                 story.summary = summary
-                db.commit()
-                logger.info(f"Story {story.id} summarized successfully")
-
-            except OpenCodeTimeoutError as e:
-                logger.error(f"Timeout summarizing story {story.id}: {e}")
-
-            except OpenCodeError as e:
-                logger.error(f"OpenCode error summarizing story {story.id}: {e}")
-
-            except Exception as e:
-                logger.error(f"Unexpected error summarizing story {story.id}: {e}")
+                logger.info(f"Story {story_id} summarized successfully")
+        db.commit()
 
     logger.info("Summarization complete")
 

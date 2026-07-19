@@ -24,3 +24,19 @@ def test_article_summarization_returns_one_russian_summary_per_article(monkeypat
             "summary": "Компания представила новую технологию. Решение станет доступно пользователям в августе.",
         }
     ]
+
+
+def test_article_summarization_runs_batches_and_restores_source_order(monkeypatch) -> None:
+    offsets = []
+
+    def fake_batch(articles, offset=0):
+        offsets.append(offset)
+        return [{"index": offset + index, "summary": f"summary-{offset + index}"} for index in range(len(articles))]
+
+    monkeypatch.setattr(article_summarization, "_summarize_batch", fake_batch)
+    articles = [{"title": f"article-{index}"} for index in range(11)]
+
+    result = article_summarization.summarize_articles_in_russian(articles)
+
+    assert sorted(offsets) == [0, 5, 10]
+    assert [item["index"] for item in result] == list(range(11))

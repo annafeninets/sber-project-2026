@@ -42,6 +42,65 @@ def test_summary_contains_only_complete_sentences() -> None:
     assert summary == "Первое полное предложение. Второе полное предложение!"
 
 
+def test_index_articles_uses_single_embedding_and_qdrant_batch(monkeypatch) -> None:
+    embedding_calls = []
+    qdrant_batches = []
+    updates = []
+
+    class FakeRepository:
+        def __init__(self, db):
+            pass
+
+        def update_embedding(self, article_id, point_id):
+            updates.append((article_id, point_id))
+
+    def get_embeddings(texts):
+        embedding_calls.append(texts)
+        return [[float(index), 1.0] for index, _ in enumerate(texts)]
+
+    def add_articles(batch):
+        qdrant_batches.append(batch)
+        return [f"point-{index}" for index in range(len(batch))]
+
+    monkeypatch.setattr(pipeline.embedding_model, "get_embeddings", get_embeddings)
+    monkeypatch.setattr(pipeline.qdrant_client, "add_articles", add_articles)
+    monkeypatch.setattr(pipeline, "ArticleRepository", FakeRepository)
+    monkeypatch.setattr(pipeline, "get_db", lambda: nullcontext(object()))
+
+    articles = [
+        {"id": 1, "text": "first article text", "title": "First"},
+        {"id": 2, "text": "second article text", "title": "Second"},
+    ]
+    result = pipeline._index_articles(articles)
+
+    assert embedding_calls == [["first article text", "second article text"]]
+    assert len(qdrant_batches) == 1
+    assert len(qdrant_batches[0]) == 2
+    assert updates == [(1, "point-0"), (2, "point-1")]
+    assert len(result) == 2
+
+
+def test_story_summarization_skips_single_article_clusters(monkeypatch) -> None:
+    story = SimpleNamespace(id=1, summary=None, articles=[SimpleNamespace()])
+
+    class FakeStoryRepository:
+        def __init__(self, db):
+            pass
+
+        def get_by_id(self, story_id):
+            return story if story_id == 1 else None
+
+    monkeypatch.setattr(pipeline, "StoryRepository", FakeStoryRepository)
+    monkeypatch.setattr(pipeline, "get_db", lambda: nullcontext(object()))
+    monkeypatch.setattr(
+        pipeline,
+        "run_opencode_news_summary",
+        lambda request: pytest.fail("single-article stories must not call the AI model"),
+    )
+
+    pipeline._summarize_stories([1])
+
+
 @pytest.mark.asyncio
 async def test_ingestion_translates_foreign_article_before_saving(monkeypatch) -> None:
     saved = []
@@ -144,7 +203,9 @@ async def test_discovery_links_new_and_existing_articles_before_indexing(monkeyp
         def mark_run(self, topic_id):
             pass
 
-    async def fake_process_articles(articles):
+    async def fake_process_articles(articles, **kwargs):
+        if callback := kwargs.get("article_saved_callback"):
+            callback(20)
         return [{"id": 20, "text": "new"}]
 
     def fake_index_articles(articles):

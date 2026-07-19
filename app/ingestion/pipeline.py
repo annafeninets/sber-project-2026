@@ -4,7 +4,6 @@ import re
 from collections.abc import Callable
 from datetime import datetime
 
-from app.article_summarization import summarize_articles_in_russian
 from app.config.logging import logger
 from app.core.models import Article
 from app.ingestion.downloader import downloader
@@ -17,9 +16,14 @@ from app.storage.repositories.article_repository import ArticleRepository
 from app.translation import TRANSLATION_BATCH_SIZE, TRANSLATION_CONCURRENCY, translate_articles_to_russian
 
 ProgressCallback = Callable[[str, int, str], None]
+ArticleSavedCallback = Callable[[int], None]
 
 
-async def process_articles(articles: list[dict], progress_callback: ProgressCallback | None = None) -> list[dict]:
+async def process_articles(
+    articles: list[dict],
+    progress_callback: ProgressCallback | None = None,
+    article_saved_callback: ArticleSavedCallback | None = None,
+) -> list[dict]:
     """Full ingestion pipeline with duplicate protection"""
     processed = []
     extracted_articles = []
@@ -61,8 +65,22 @@ async def process_articles(articles: list[dict], progress_callback: ProgressCall
             f"Загружено и распознано: {position} из {len(articles)}",
         )
 
-    ready_to_save = [article for article in extracted_articles if article["language"] == "ru"]
+    russian_articles = [article for article in extracted_articles if article["language"] == "ru"]
     foreign_articles = [article for article in extracted_articles if article["language"] != "ru"]
+    for article in russian_articles:
+        article["language"] = "ru"
+
+    # Publish Russian articles immediately. AI summaries are added later by the
+    # enrichment phase, so users do not wait for every model call before seeing news.
+    _save_articles(
+        russian_articles,
+        processed,
+        progress_callback,
+        article_saved_callback,
+        progress_start=46,
+        progress_span=1,
+    )
+
     translation_semaphore = asyncio.Semaphore(TRANSLATION_CONCURRENCY)
 
     async def translate_batch(batch: list[dict]) -> list[dict]:
@@ -79,32 +97,36 @@ async def process_articles(articles: list[dict], progress_callback: ProgressCall
         for offset in range(0, len(foreign_articles), TRANSLATION_BATCH_SIZE)
     ]
     if translation_batches:
-        _report(progress_callback, "translating", 48, f"Переводим статей: {len(foreign_articles)}")
+        _report(progress_callback, "translating", 50, f"Переводим статей: {len(foreign_articles)}")
         translated_batches = await asyncio.gather(*(translate_batch(batch) for batch in translation_batches))
+        translated_articles = []
         for translated_batch in translated_batches:
-            ready_to_save.extend(translated_batch)
-
-    for article in ready_to_save:
-        article["language"] = "ru"
-
-    articles_without_ai_summary = [article for article in ready_to_save if not article.get("summary")]
-    if articles_without_ai_summary:
-        _report(
+            translated_articles.extend(translated_batch)
+        for article in translated_articles:
+            article["language"] = "ru"
+        _save_articles(
+            translated_articles,
+            processed,
             progress_callback,
-            "summarizing_articles",
-            54,
-            f"Делаем краткие содержания: {len(articles_without_ai_summary)}",
+            article_saved_callback,
+            progress_start=52,
+            progress_span=16,
         )
-        try:
-            summaries = await asyncio.to_thread(summarize_articles_in_russian, articles_without_ai_summary)
-            for item in summaries:
-                articles_without_ai_summary[item["index"]]["summary"] = item["summary"]
-                articles_without_ai_summary[item["index"]]["summary_generated_by"] = "ai"
-        except Exception as exc:
-            logger.exception(f"Could not create AI article summaries; extractive fallback will be used: {exc}")
 
-    ready_total = max(len(ready_to_save), 1)
-    for position, extracted in enumerate(ready_to_save, start=1):
+    logger.info(f"Ingestion completed. Saved {len(processed)} new articles.")
+    return processed
+
+
+def _save_articles(
+    articles: list[dict],
+    processed: list[dict],
+    progress_callback: ProgressCallback | None,
+    article_saved_callback: ArticleSavedCallback | None,
+    progress_start: int,
+    progress_span: int,
+) -> None:
+    total = max(len(articles), 1)
+    for position, extracted in enumerate(articles, start=1):
         url = extracted["url"]
 
         # Hash
@@ -157,6 +179,11 @@ async def process_articles(articles: list[dict], progress_callback: ProgressCall
                 extracted["id"] = db_article.id
                 processed.append(extracted)
                 redis_client.cache_url(url)
+                if article_saved_callback:
+                    try:
+                        article_saved_callback(db_article.id)
+                    except Exception as exc:
+                        logger.warning(f"Article {db_article.id} was saved but could not be published early: {exc}")
 
                 logger.info(f"✓ Saved: {extracted['title'][:70]}...")
 
@@ -167,12 +194,9 @@ async def process_articles(articles: list[dict], progress_callback: ProgressCall
         _report(
             progress_callback,
             "saving",
-            60 + int((position / ready_total) * 8),
+            progress_start + int((position / total) * progress_span),
             f"Сохранено новых статей: {len(processed)}",
         )
-
-    logger.info(f"Ingestion completed. Saved {len(processed)} new articles.")
-    return processed
 
 
 def _report(callback: ProgressCallback | None, phase: str, progress: int, message: str) -> None:

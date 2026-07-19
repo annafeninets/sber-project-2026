@@ -2,6 +2,7 @@ import json
 import re
 import shutil
 import uuid
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from app.ingestion.language import detect_language
 from app.opencode_runner import OpenCodeError, OpenCodeInvalidOutputError, _clean_model_output, _run_opencode
 
 SUMMARY_BATCH_SIZE = 5
+SUMMARY_CONCURRENCY = 2
 MAX_SUMMARY_INPUT_CHARS = 3200
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROJECT_TMP_DIR = PROJECT_ROOT / ".tmp"
@@ -20,10 +22,19 @@ SUMMARY_PROMPT = (
 
 def summarize_articles_in_russian(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Return AI summaries keyed by the stable position in ``articles``."""
+    batches = [
+        (articles[offset : offset + SUMMARY_BATCH_SIZE], offset)
+        for offset in range(0, len(articles), SUMMARY_BATCH_SIZE)
+    ]
+    if len(batches) <= 1:
+        return _summarize_batch(*batches[0]) if batches else []
+
     summaries: list[dict[str, Any]] = []
-    for offset in range(0, len(articles), SUMMARY_BATCH_SIZE):
-        summaries.extend(_summarize_batch(articles[offset : offset + SUMMARY_BATCH_SIZE], offset=offset))
-    return summaries
+    with ThreadPoolExecutor(max_workers=min(SUMMARY_CONCURRENCY, len(batches))) as executor:
+        futures = {executor.submit(_summarize_batch, batch, offset): offset for batch, offset in batches}
+        for future in as_completed(futures):
+            summaries.extend(future.result())
+    return sorted(summaries, key=lambda item: item["index"])
 
 
 def _summarize_batch(articles: list[dict[str, Any]], offset: int = 0) -> list[dict[str, Any]]:

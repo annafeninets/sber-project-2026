@@ -22,30 +22,50 @@ class EmbeddingModel:
 
     def get_embedding(self, text: str) -> list[float]:
         """Get embedding with Redis cache"""
-        if not text or len(text.strip()) < 10:
-            return [0.0] * settings.EMBEDDING_DIMENSION
+        return self.get_embeddings([text])[0]
 
-        text_hash = redis_client.generate_text_hash(text[:2000])
+    def get_embeddings(self, texts: list[str]) -> list[list[float]]:
+        """Resolve cached vectors and encode all cache misses in one model batch."""
+        if not texts:
+            return []
 
-        # Check cache
-        cached = redis_client.get_embedding(text_hash)
-        if cached:
-            return cached
+        zero = [0.0] * settings.EMBEDDING_DIMENSION
+        results: list[list[float] | None] = [None] * len(texts)
+        pending_indices: list[int] = []
+        pending_hashes: list[str] = []
+        pending_texts: list[str] = []
 
-        # Compute embedding
-        model = self._get_model()
-        with torch.no_grad():
-            embedding = model.encode(text, normalize_embeddings=True).tolist()
+        for index, value in enumerate(texts):
+            text = (value or "")[:2000]
+            if len(text.strip()) < 10:
+                results[index] = list(zero)
+                continue
+            text_hash = redis_client.generate_text_hash(text)
+            cached = redis_client.get_embedding(text_hash)
+            if cached:
+                results[index] = cached
+                continue
+            pending_indices.append(index)
+            pending_hashes.append(text_hash)
+            pending_texts.append(text)
 
-        if len(embedding) != settings.EMBEDDING_DIMENSION:
-            raise ValueError(
-                f"Embedding model returned {len(embedding)} dimensions; expected {settings.EMBEDDING_DIMENSION}"
-            )
+        if pending_texts:
+            model = self._get_model()
+            with torch.no_grad():
+                encoded = model.encode(
+                    pending_texts,
+                    batch_size=min(8, len(pending_texts)),
+                    normalize_embeddings=True,
+                ).tolist()
+            for index, text_hash, embedding in zip(pending_indices, pending_hashes, encoded, strict=True):
+                if len(embedding) != settings.EMBEDDING_DIMENSION:
+                    raise ValueError(
+                        f"Embedding model returned {len(embedding)} dimensions; expected {settings.EMBEDDING_DIMENSION}"
+                    )
+                results[index] = embedding
+                redis_client.cache_embedding(text_hash, embedding)
 
-        # Cache
-        redis_client.cache_embedding(text_hash, embedding)
-
-        return embedding
+        return [embedding if embedding is not None else list(zero) for embedding in results]
 
 
 embedding_model = EmbeddingModel()
