@@ -1,5 +1,4 @@
 import axios from 'axios'
-import { installMock } from './mock.js'
 
 const ACCESS_KEY = 'news_access_token'
 
@@ -10,6 +9,7 @@ export const http = axios.create({
 })
 
 let onAuthFailure = () => {}
+let refreshPromise = null
 export function setAuthFailureHandler(fn) {
   onAuthFailure = fn
 }
@@ -22,12 +22,33 @@ http.interceptors.request.use((config) => {
 
 http.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) onAuthFailure()
-    return Promise.reject(error)
+  async (error) => {
+    const request = error.config
+    const isAuthRequest = request?.url?.includes('/auth/login') || request?.url?.includes('/auth/register') || request?.url?.includes('/auth/refresh')
+    if (error.response?.status !== 401 || request?._retried || isAuthRequest) {
+      if (error.response?.status === 401 && !isAuthRequest) onAuthFailure()
+      return Promise.reject(error)
+    }
+
+    request._retried = true
+    try {
+      if (!refreshPromise) {
+        refreshPromise = axios.post(
+          `${import.meta.env.VITE_API_BASE}/auth/refresh`,
+          null,
+          { withCredentials: true, timeout: 15000 },
+        ).finally(() => {
+          refreshPromise = null
+        })
+      }
+      const response = await refreshPromise
+      const token = response.data.accessToken
+      localStorage.setItem(ACCESS_KEY, token)
+      request.headers.Authorization = `Bearer ${token}`
+      return http(request)
+    } catch (refreshError) {
+      onAuthFailure()
+      return Promise.reject(refreshError)
+    }
   }
 )
-
-if (import.meta.env.VITE_USE_MOCK === 'true') {
-  installMock(http)
-}

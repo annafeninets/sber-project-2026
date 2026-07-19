@@ -12,7 +12,7 @@ app.use(router)
 
 setAuthFailureHandler(() => {
   const auth = useAuthStore()
-  auth.logout()
+  auth.clearSession()
   window.location.href = '/login'
 })
 

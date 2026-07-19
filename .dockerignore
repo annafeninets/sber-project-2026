@@ -1,6 +1,9 @@
 .git
+.gitlab-ci.yml
 .idea
 node_modules
 dist
-npm-debug.log*
+*.log
+.env.local
+.env.*.local
 docs

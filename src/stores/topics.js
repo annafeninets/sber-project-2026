@@ -45,7 +45,16 @@ export const useTopicsStore = defineStore('topics', {
       return topic
     },
     async collect(id) {
-      return topicsApi.run(id)
+      const result = await topicsApi.run(id)
+      const topic = this.findInState(id)
+      if (topic) {
+        topic.collectionStatus = result.status
+        topic.taskId = result.taskId
+      }
+      return result
+    },
+    async collectionStatus(taskId) {
+      return topicsApi.job(taskId)
     },
     async deleteCustom(id) {
       await topicsApi.remove(id)

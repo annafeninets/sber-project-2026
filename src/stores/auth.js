@@ -63,5 +63,10 @@ export const useAuthStore = defineStore('auth', {
       this.accessToken = null
       localStorage.removeItem(ACCESS_KEY)
     },
+    clearSession() {
+      this.user = null
+      this.accessToken = null
+      localStorage.removeItem(ACCESS_KEY)
+    },
   },
 })

@@ -37,12 +37,21 @@ async function waitForNews({ startCollection = false } = {}) {
   if (waitingForNews.value) return
   waitingForNews.value = true
   try {
-    if (startCollection) await topics.collect(topicId.value)
+    let taskId = currentTopic.value?.taskId
+    if (startCollection) {
+      const collection = await topics.collect(topicId.value)
+      taskId = collection.taskId
+    }
     for (let attempt = 0; attempt < 60 && !pollingCancelled; attempt += 1) {
       if (attempt > 0) await delay(5000)
       if (pollingCancelled) break
       const refreshed = await news.refreshFeed(topicId.value)
       if (refreshed.items.length > 0) break
+      if (taskId) {
+        const job = await topics.collectionStatus(taskId)
+        if (job.status === 'failure') throw new Error(job.error || 'Collection failed')
+        if (job.status === 'success') break
+      }
     }
   } catch (e) {
     message.error('Не удалось запустить сбор новостей')
@@ -56,13 +65,13 @@ onMounted(async () => {
     try { await topics.load() } catch (_) {}
   }
   await loadMore()
-  if (feed.value.items.length === 0) await waitForNews()
+  if (feed.value.items.length === 0) await waitForNews({ startCollection: true })
 })
 
 watch(topicId, async () => {
   if (!feed.value.items.length) {
     await loadMore()
-    if (feed.value.items.length === 0) await waitForNews()
+    if (feed.value.items.length === 0) await waitForNews({ startCollection: true })
   }
 })
 
