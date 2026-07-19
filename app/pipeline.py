@@ -4,13 +4,14 @@
 Используется из трёх мест:
   - CLI (app/main.py, app/run_discovery.py) — фоновый прогон без query
   - API /discovery/search — разовый поиск по запросу пользователя
-  - API /discovery/run-topics — плановый прогон по базе топиков
+  - worker/CLI — явный операторский прогон по базе активных топиков
 """
 
 import asyncio
 import uuid
 from typing import Any
 
+import numpy as np
 from pydantic import HttpUrl, ValidationError
 
 from app.config.logging import logger
@@ -74,7 +75,7 @@ async def run_discovery_cycle(
     await asyncio.to_thread(_repair_pending_embeddings, indexed_ids)
 
     stories = story_builder.build_stories(indexed_articles) if indexed_articles else []
-    saved_story_ids = _persist_stories(stories, topic_label=query)
+    saved_story_ids = _persist_stories(stories, topic_id=topic_id, topic_label=query)
 
     if summarize and saved_story_ids:
         await asyncio.to_thread(_summarize_stories, saved_story_ids, max_stories_to_summarize)
@@ -149,13 +150,15 @@ def _repair_pending_embeddings(skip_ids: set[int], limit: int = 50) -> None:
                 logger.warning(f"Could not repair article {article.id}: {exc}")
 
 
-def _persist_stories(stories: list[dict[str, Any]], topic_label: str | None = None) -> list[int]:
+def _persist_stories(
+    stories: list[dict[str, Any]], topic_id: int | None = None, topic_label: str | None = None
+) -> list[int]:
     """
     Сохраняет кластеры, построенные story_builder'ом, в Postgres (Story + StoryArticle).
 
-    Пока что каждый прогон создаёт новые Story "с нуля" — статьи о
-    продолжающемся событии из разных прогонов не объединяются в одну историю
-    автоматически.
+    Кластер сравнивается с недавними историями той же темы по косинусной
+    близости центроидов. Продолжающееся событие дополняет существующую Story,
+    а не создаёт дубликат при каждом ручном запуске.
     """
     if not stories:
         return []
@@ -168,20 +171,42 @@ def _persist_stories(stories: list[dict[str, Any]], topic_label: str | None = No
             if not articles:
                 continue
 
-            cluster_id = f"{uuid.uuid4().hex[:16]}"
-            db_story = story_repo.create(
-                StoryBase(
-                    title=story.get("title", "Untitled Story"),
-                    summary=None,
-                    topic=topic_label,
-                    cluster_id=cluster_id,
-                )
-            )
+            vectors = [article["embedding"] for article in articles if article.get("embedding")]
+            if not vectors:
+                continue
+            centroid = np.mean(np.asarray(vectors, dtype=float), axis=0).tolist()
 
+            db_story = story_repo.find_similar(centroid=centroid, topic_id=topic_id)
+            existing_count = len(db_story.articles) if db_story else 0
+
+            if not db_story:
+                cluster_id = f"{uuid.uuid4().hex[:16]}"
+                db_story = story_repo.create(
+                    StoryBase(
+                        title=story.get("title", "Untitled Story"),
+                        summary=None,
+                        topic=topic_label,
+                        topic_id=topic_id,
+                        centroid=centroid,
+                        cluster_id=cluster_id,
+                    )
+                )
+
+            linked = 0
             for article in articles:
                 article_id = article.get("id")
                 if article_id:
                     story_repo.add_article_to_story(db_story.id, article_id)
+                    linked += 1
+
+            if existing_count:
+                story_repo.update_cluster(
+                    db_story,
+                    centroid=centroid,
+                    title=story.get("title", db_story.title),
+                    existing_article_count=existing_count,
+                    new_article_count=linked,
+                )
 
             saved_ids.append(db_story.id)
 
@@ -270,14 +295,14 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_
     logger.info("Summarization complete")
 
 
-async def run_search(query: str, limit: int = 50) -> dict[str, Any]:
+async def run_search(query: str, limit: int = 50, owner_id: int | None = None) -> dict[str, Any]:
     """
     Поиск по запросу пользователя. Находит существующий топик с таким же query
     (повторный поиск по той же теме копит статьи в один пул) либо создаёт новый.
     """
     with get_db() as db:
         topic_repo = TopicRepository(db)
-        topic = topic_repo.get_or_create(query=query, is_system=False)
+        topic = topic_repo.get_or_create(query=query, is_system=False, owner_id=owner_id)
         topic_id = topic.id
 
     return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit, summarize=False)
@@ -297,10 +322,8 @@ async def run_topic(topic_id: int, limit: int = 80) -> dict[str, Any]:
 
 async def run_all_active_topics(limit_per_topic: int = 50) -> dict[str, Any]:
     """
-    Плановый прогон discovery по всем активным топикам в базе.
-    Пока вызывается вручную через API, потом это будет точка
-    подключения планировщика (APScheduler/Celery beat), который будет
-    дёргать эту функцию.
+    Явный операторский прогон discovery по всем активным топикам в базе.
+    Встроенного расписания у проекта нет; функция вызывается только вручную.
     """
     with get_db() as db:
         topic_repo = TopicRepository(db)

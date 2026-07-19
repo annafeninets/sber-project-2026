@@ -69,5 +69,28 @@ class RedisClient:
     def generate_text_hash(self, text: str) -> str:
         return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
+    # Manual topic collection locks. Celery workers remove the lock on finish.
+    def acquire_topic_job(self, topic_id: int, task_id: str, ttl: int) -> bool:
+        return bool(self.client.set(f"topic-job:{topic_id}", task_id, nx=True, ex=ttl))
+
+    def get_topic_job(self, topic_id: int) -> str | None:
+        return self.client.get(f"topic-job:{topic_id}")
+
+    def release_topic_job(self, topic_id: int, task_id: str) -> None:
+        key = f"topic-job:{topic_id}"
+        with self.client.pipeline() as pipe:
+            while True:
+                try:
+                    pipe.watch(key)
+                    if pipe.get(key) != task_id:
+                        pipe.unwatch()
+                        return
+                    pipe.multi()
+                    pipe.delete(key)
+                    pipe.execute()
+                    return
+                except redis.WatchError:
+                    continue
+
 
 redis_client = RedisClient()

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -45,12 +45,37 @@ class Settings(BaseSettings):
     APP_ENV: str = "development"
     DEBUG: bool = True
     API_KEY: str | None = None
+    JWT_SECRET: str = "development-only-change-me-at-least-32-bytes"
+    JWT_ALGORITHM: str = "HS256"
+    JWT_ISSUER: str = "ai-news-aggregator"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=20, ge=5, le=1440)
+    REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=30, ge=1, le=365)
+    COOKIE_SECURE: bool = False
+    COOKIE_DOMAIN: str | None = None
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:8501"
     LOG_FILE: str | None = None
 
     OPENCODE_MODEL: str = "opencode/big-pickle"
     OPENCODE_TIMEOUT_SECONDS: int = Field(default=180, ge=10, le=900)
     OPENCODE_MAX_ATTEMPTS: int = Field(default=2, ge=1, le=3)
+    CELERY_BROKER_URL: str | None = None
+    CELERY_RESULT_BACKEND: str | None = None
+    TOPIC_JOB_LOCK_SECONDS: int = Field(default=1800, ge=60, le=86400)
+
+    @model_validator(mode="after")
+    def validate_production_secrets(self):
+        if self.APP_ENV == "production":
+            if (
+                self.JWT_SECRET == "development-only-change-me-at-least-32-bytes"
+                or self.JWT_SECRET.startswith("replace-with")
+                or len(self.JWT_SECRET) < 32
+            ):
+                raise ValueError("JWT_SECRET must contain at least 32 random characters in production")
+            if not self.API_KEY or self.API_KEY.startswith("replace-with") or len(self.API_KEY) < 24:
+                raise ValueError("API_KEY must contain at least 24 random characters in production")
+            if not self.COOKIE_SECURE:
+                raise ValueError("COOKIE_SECURE must be true in production")
+        return self
 
     @property
     def DATABASE_URL(self) -> str:
@@ -72,6 +97,14 @@ class Settings(BaseSettings):
         if not self.MEDIACLOUD_COLLECTION_IDS:
             return []
         return [int(x.strip()) for x in self.MEDIACLOUD_COLLECTION_IDS.split(",") if x.strip()]
+
+    @property
+    def celery_broker_url(self) -> str:
+        return self.CELERY_BROKER_URL or f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
+
+    @property
+    def celery_result_backend(self) -> str:
+        return self.CELERY_RESULT_BACKEND or f"redis://{self.REDIS_HOST}:{self.REDIS_PORT}/{self.REDIS_DB}"
 
 
 @lru_cache

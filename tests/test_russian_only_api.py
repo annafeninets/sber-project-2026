@@ -47,6 +47,7 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         topic="Тема",
         cluster_id="cluster",
         created_at=None,
+        updated_at=None,
         articles=[russian, foreign],
     )
 
@@ -63,20 +64,30 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
     assert response["stories"][0]["articles"][0]["id"] == russian.id
 
 
-@pytest.mark.asyncio
-async def test_topic_language_is_forced_to_russian(monkeypatch) -> None:
-    topic = SimpleNamespace(language=None)
+def test_custom_topic_is_owned_by_current_user(monkeypatch) -> None:
+    topic = SimpleNamespace(
+        id=8,
+        query="Тема",
+        label="Тема",
+        is_system=False,
+        owner_id=42,
+        last_run_at=None,
+    )
+    calls = {}
 
     class Repository:
-        def get_or_create(self, **kwargs):
-            return topic
-
-        def commit(self):
+        def get_by_query(self, query, owner_id):
             return None
 
+        def get_or_create(self, **kwargs):
+            calls.update(kwargs)
+            return topic
+
     monkeypatch.setattr(main, "TopicRepository", lambda db: Repository())
-    payload = main.TopicCreateRequest(query="Тема", language="fr")
+    monkeypatch.setattr(main, "UserRepository", lambda db: SimpleNamespace(subscribe=lambda user_id, topic_id: None))
+    payload = main.TopicCreateRequest(name="Тема")
 
-    response = await main.create_topic(payload, db=object())
+    response = main.create_topic(payload, user=SimpleNamespace(id=42), db=object())
 
-    assert response.language == "ru"
+    assert calls["owner_id"] == 42
+    assert response["ownerId"] == "42"

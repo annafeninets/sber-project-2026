@@ -1,9 +1,9 @@
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import UTC, datetime
 
 from sqlalchemy import select
 
-from app.core.models import Topic, User, UserTopic
+from app.core.models import RefreshToken, Topic, User, UserRead, UserTopic
 
 from .base import BaseRepository
 
@@ -16,15 +16,53 @@ class UserRepository(BaseRepository):
         stmt = select(User).where(User.email == email)
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def get_or_create(self, email: str) -> User:
-        existing = self.get_by_email(email)
-        if existing:
-            return existing
-        user = User(email=email)
+    def create(self, email: str, password_hash: str) -> User:
+        user = User(email=email.strip().lower(), password_hash=password_hash)
         self.db.add(user)
         self.commit()
         self.db.refresh(user)
         return user
+
+    def set_password(self, user: User, password_hash: str) -> User:
+        user.password_hash = password_hash
+        self.commit()
+        self.db.refresh(user)
+        return user
+
+    def add_refresh_token(self, token_hash: str, user_id: int, expires_at: datetime) -> RefreshToken:
+        token = RefreshToken(token_hash=token_hash, user_id=user_id, expires_at=expires_at)
+        self.db.add(token)
+        self.commit()
+        return token
+
+    def get_refresh_token(self, token_hash: str) -> RefreshToken | None:
+        return self.db.get(RefreshToken, token_hash)
+
+    def revoke_refresh_token(self, token_hash: str) -> bool:
+        token = self.get_refresh_token(token_hash)
+        if not token or token.revoked_at:
+            return False
+        token.revoked_at = datetime.now(UTC).replace(tzinfo=None)
+        self.commit()
+        return True
+
+    def mark_read(self, user_id: int, article_id: int) -> None:
+        if self.db.get(UserRead, {"user_id": user_id, "article_id": article_id}):
+            return
+        self.db.add(UserRead(user_id=user_id, article_id=article_id))
+        self.commit()
+
+    def unmark_read(self, user_id: int, article_id: int) -> None:
+        link = self.db.get(UserRead, {"user_id": user_id, "article_id": article_id})
+        if link:
+            self.db.delete(link)
+            self.commit()
+
+    def read_article_ids(self, user_id: int, article_ids: list[int]) -> set[int]:
+        if not article_ids:
+            return set()
+        stmt = select(UserRead.article_id).where(UserRead.user_id == user_id, UserRead.article_id.in_(article_ids))
+        return set(self.db.execute(stmt).scalars().all())
 
     def subscribe(self, user_id: int, topic_id: int) -> None:
         """Подписать пользователя на топик (идемпотентно)"""

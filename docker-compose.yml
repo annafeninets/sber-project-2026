@@ -4,6 +4,11 @@ x-app-environment: &app-environment
   APP_ENV: ${APP_ENV:-production}
   DEBUG: ${DEBUG:-false}
   API_KEY: ${API_KEY:?Set API_KEY in .env}
+  JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
+  ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-20}
+  REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
+  COOKIE_SECURE: ${COOKIE_SECURE:-true}
+  COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
   POSTGRES_HOST: postgres
   POSTGRES_PORT: 5432
@@ -105,6 +110,25 @@ services:
       retries: 12
       start_period: 20s
     stop_grace_period: 30s
+    networks: [backend]
+
+  worker:
+    <<: *app-base
+    command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=1"]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    volumes:
+      - huggingface_cache:/home/app/.cache/huggingface
+      - opencode_data:/home/app/.local/share/opencode
+    stop_grace_period: 60s
     networks: [backend]
 
   frontend:

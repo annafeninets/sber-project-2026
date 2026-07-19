@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.models import Article, Topic, TopicArticle
 
@@ -12,20 +12,31 @@ class TopicRepository(BaseRepository):
     def get_by_id(self, topic_id: int) -> Topic | None:
         return self.db.get(Topic, topic_id)
 
-    def get_by_query(self, query: str) -> Topic | None:
-        stmt = select(Topic).where(Topic.query == query)
+    def get_by_query(self, query: str, owner_id: int | None = None) -> Topic | None:
+        stmt = select(Topic).where(func.lower(Topic.query) == query.strip().lower())
+        stmt = stmt.where(Topic.owner_id == owner_id)
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def get_or_create(self, query: str, label: str | None = None, is_system: bool = False) -> Topic:
+    def get_or_create(
+        self, query: str, label: str | None = None, is_system: bool = False, owner_id: int | None = None
+    ) -> Topic:
         """
         Возвращает существующий топик с таким query, либо создаёт новый.
         Используется в двух случаях: когда пользователь ищет что-то сам (is_system=False) и когда система предлагает стандартные темы при первом знакомстве с сервисом (is_system=True).
         """
-        existing = self.get_by_query(query)
+        normalized_query = query.strip()
+        existing = self.get_by_query(normalized_query, owner_id=owner_id)
         if existing:
             return existing
 
-        topic = Topic(query=query, label=label or query, language="ru", is_system=is_system, is_active=True)
+        topic = Topic(
+            query=normalized_query,
+            label=(label or normalized_query).strip(),
+            language="ru",
+            is_system=is_system,
+            is_active=True,
+            owner_id=owner_id,
+        )
         self.db.add(topic)
         self.commit()
         self.db.refresh(topic)
@@ -40,6 +51,14 @@ class TopicRepository(BaseRepository):
     def list_system_topics(self) -> Sequence[Topic]:
         """Топики для выбора при регистрации пользователя"""
         stmt = select(Topic).where(Topic.is_system == True)  # noqa: E712
+        return self.db.execute(stmt).scalars().all()
+
+    def list_visible(self, user_id: int) -> Sequence[Topic]:
+        stmt = (
+            select(Topic)
+            .where((Topic.is_system == True) | (Topic.owner_id == user_id))  # noqa: E712
+            .order_by(Topic.is_system.desc(), Topic.label.asc())
+        )
         return self.db.execute(stmt).scalars().all()
 
     def set_active(self, topic_id: int, is_active: bool) -> Topic | None:
@@ -78,3 +97,16 @@ class TopicRepository(BaseRepository):
             return []
         russian_articles = [article for article in topic.articles if article.language == "ru"]
         return sorted(russian_articles, key=lambda a: a.created_at, reverse=True)[:limit]
+
+    def get_articles_page(self, topic_id: int, offset: int, limit: int) -> tuple[list[Article], int]:
+        filters = (TopicArticle.topic_id == topic_id, Article.language == "ru")
+        total = self.db.scalar(select(func.count()).select_from(TopicArticle).join(Article).where(*filters)) or 0
+        stmt = (
+            select(Article)
+            .join(TopicArticle, TopicArticle.article_id == Article.id)
+            .where(*filters)
+            .order_by(Article.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(self.db.execute(stmt).scalars().all()), total

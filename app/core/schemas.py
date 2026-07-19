@@ -32,6 +32,8 @@ class StoryBase(BaseModel):
     title: str
     summary: str | None = None
     topic: str | None = None
+    topic_id: int | None = None
+    centroid: list[float] | None = None
     cluster_id: str
 
 
@@ -65,6 +67,7 @@ class TopicResponse(BaseModel):
 
 class UserCreate(BaseModel):
     email: str = Field(min_length=3, max_length=255, pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+    password: str = Field(min_length=8, max_length=128)
 
 
 class UserResponse(BaseModel):
@@ -73,3 +76,67 @@ class UserResponse(BaseModel):
     id: int
     email: str
     created_at: datetime
+
+
+class UserApiResponse(BaseModel):
+    id: str
+    email: str
+    display_name: str = Field(alias="displayName")
+
+
+class LoginRequest(UserCreate):
+    pass
+
+
+class AccessTokenResponse(BaseModel):
+    access_token: str = Field(serialization_alias="accessToken")
+    token_type: str = Field(default="bearer", serialization_alias="tokenType")
+    expires_in: int = Field(serialization_alias="expiresIn")
+
+
+class TopicApiResponse(BaseModel):
+    id: str
+    name: str
+    slug: str
+    kind: str
+    subscribed: bool
+    owner_id: str | None = Field(default=None, alias="ownerId")
+    last_run_at: datetime | None = Field(default=None, alias="lastRunAt")
+
+
+class NewsTopicResponse(BaseModel):
+    id: str
+    name: str
+    slug: str
+
+
+class NewsItemResponse(BaseModel):
+    id: str
+    topic_id: str = Field(alias="topicId")
+    topic: NewsTopicResponse
+    title: str
+    summary: str
+    body: list[str] | None = None
+    cover_url: str | None = Field(default=None, alias="coverUrl")
+    source_url: str | None = Field(default=None, alias="sourceUrl")
+    published_at: datetime = Field(alias="publishedAt")
+    source: str | None = None
+    read: bool
+
+
+class PaginatedNewsResponse(BaseModel):
+    items: list[NewsItemResponse]
+    page: int
+    page_size: int = Field(alias="pageSize")
+    total: int
+    has_more: bool = Field(alias="hasMore")
+
+
+class ReadStateResponse(BaseModel):
+    read: bool
+
+
+class CollectionJobResponse(BaseModel):
+    topic_id: str = Field(alias="topicId")
+    task_id: str = Field(alias="taskId")
+    status: str

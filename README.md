@@ -1,136 +1,231 @@
-# AI News Aggregator Backend
+# AI News Aggregator — backend и production-стенд
 
-FastAPI-сервис собирает новости на разных языках из RSS и подключаемых поисковых API, переводит материалы на русский через настроенную модель OpenCode, сохраняет статьи в PostgreSQL, строит embeddings в Qdrant, группирует материалы в события и формирует русские дайджесты.
+Backend собирает новости из подключаемых источников, извлекает и переводит текст на русский язык, удаляет дубли, строит embeddings, объединяет статьи в события и отдаёт персональные ленты через FastAPI.
+
+Этот репозиторий также содержит `docker-compose.yml`, который запускает весь стенд: backend, worker, frontend, PostgreSQL, Redis и Qdrant. Frontend должен находиться рядом в каталоге `../ai-news-aggregator-frontend`.
+
+> Периодического автоматического сбора в проекте намеренно нет. Сбор запускается пользователем для конкретной темы или оператором вручную.
+
+## Что реализовано
+
+- регистрация с Argon2-хэшированием паролей;
+- вход по email и паролю;
+- access JWT с ограниченным временем жизни;
+- ротируемый refresh-токен в `HttpOnly` cookie;
+- системные и приватные пользовательские темы;
+- подписки и серверный статус прочтения статей;
+- ручная постановка долгого сбора в Celery worker;
+- защита от одновременного повторного запуска одной темы;
+- RSS и подключаемые поисковые/news API за единым discovery-интерфейсом;
+- извлечение текста, определение языка и перевод на русский;
+- дедупликация по URL и SHA256 содержимого;
+- embeddings `BAAI/bge-m3` и семантический поиск в Qdrant;
+- DBSCAN-кластеризация и продолжение существующих событий между запусками;
+- Alembic-миграции и автоматическое применение миграций перед запуском API;
+- единый Docker Compose production-стенд.
 
 ## Архитектура
 
 ```text
-Multilingual discovery -> extract -> OpenCode translation -> dedup -> BAAI/bge-m3
-                                      |                                |
-                                   Redis                            Qdrant
-                                                                       |
-                                                       DBSCAN/stories -> PostgreSQL
-                                                                       |
-                                                         OpenCode + project skill
+Браузер
+   │ /api + access JWT; refresh только в HttpOnly cookie
+   ▼
+Nginx (frontend)
+   │ добавляет внутренний X-API-Key
+   ▼
+FastAPI ───────────────► PostgreSQL
+   │                         пользователи, темы, подписки,
+   │ Celery task             статьи, события, refresh/read state
+   ▼
+Redis broker/cache ◄────► Celery worker
+                              │
+                              ▼
+ DiscoverySource[] → download → extract → language/translation
+                              │
+                              ├──► PostgreSQL
+                              ├──► BGE-M3 → Qdrant
+                              └──► DBSCAN → Story
 ```
 
-Сервисы production-compose:
+Подробнее: [docs/architecture.md](docs/architecture.md).
 
-- `api` — FastAPI и OpenCode CLI;
-- `frontend` — production-сборка Vue, которую раздаёт Nginx с same-origin прокси `/api`;
-- `postgres` — основное реляционное хранилище;
-- `redis` — URL/feed/embedding cache;
-- `qdrant` — векторный индекс.
+## Сервисы Docker Compose
 
-PostgreSQL, Redis и Qdrant не публикуют порты на хост. API запускается непривилегированным пользователем контейнера и по умолчанию доступен на порту `8000`, демо-интерфейс — на `8080`. Перед каждым стартом API автоматически выполняется `alembic upgrade head`; при ошибке миграции API не запускается.
+| Сервис | Назначение | Порт хоста |
+|---|---|---|
+| `frontend` | Vue SPA и Nginx reverse proxy | `8080` |
+| `api` | FastAPI; короткие HTTP-запросы | `8000` |
+| `worker` | долгие discovery/ML-задачи | нет |
+| `postgres` | основная БД | нет |
+| `redis` | Celery broker, locks и кэш | нет |
+| `qdrant` | векторный индекс | нет |
 
-## Запуск в Docker
+PostgreSQL, Redis и Qdrant доступны только во внутренней Docker-сети. Данные и Hugging Face/OpenCode cache находятся в named volumes.
 
-Нужны Docker Engine с Compose plugin и минимум около 8 GiB RAM. Первый embedding-запрос скачает модель `BAAI/bge-m3` в persistent volume.
+## Первый запуск
+
+Требования: Docker Engine с Compose plugin, Git и не менее 8 GiB свободной RAM. Первый ML-запуск скачивает BGE-M3 и занимает больше времени.
 
 ```bash
+git clone --branch feature/production-ready \
+  https://gitlab2.sberlab.nsu.ru/ai-news-aggregator/ai-news-aggregator-backend.git
+git clone --branch feature/production-ready \
+  http://gitlab2.sberlab.nsu.ru/ai-news-aggregator/ai-news-aggregator-frontend.git
+
+cd ai-news-aggregator-backend
 cp .env.example .env
-# Замените POSTGRES_PASSWORD и API_KEY, настройте CORS_ORIGINS.
-docker compose build
-docker compose up -d
+```
+
+Создайте секреты, например:
+
+```bash
+openssl rand -base64 48   # POSTGRES_PASSWORD
+openssl rand -base64 48   # API_KEY
+openssl rand -base64 48   # JWT_SECRET
+```
+
+Запишите разные значения в `.env`, затем:
+
+```bash
+docker compose config --quiet
+docker compose up -d --build
 docker compose ps
 curl http://127.0.0.1:8000/health
 curl http://127.0.0.1:8080/backend-health
 ```
 
-Все пути, line endings и команды контейнера совместимы с Linux x86_64. PyTorch устанавливается из официального CPU-only index — GPU/CUDA для сервиса не нужны.
+Интерфейс: `http://localhost:8080`.
 
-## Конфигурация
+Для локального HTTP установите `COOKIE_SECURE=false`. На сервере с HTTPS обязательно оставьте `COOKIE_SECURE=true`.
 
-Основные переменные находятся в [.env.example](.env.example):
+## Основные переменные окружения
 
-- `POSTGRES_PASSWORD` и `API_KEY` обязательны для Compose;
-- `CORS_ORIGINS` — разрешённые origins через запятую;
-- `OPENCODE_MODEL` — модель в формате `provider/model`;
-- `OPENCODE_TIMEOUT_SECONDS`, `OPENCODE_MAX_ATTEMPTS` — timeout и число попыток;
-- ключи discovery-провайдеров опциональны; без них остаются RSS-источники.
+| Переменная | Обязательна | Назначение |
+|---|---:|---|
+| `POSTGRES_PASSWORD` | да | пароль PostgreSQL |
+| `API_KEY` | да | внутренний ключ Nginx → FastAPI |
+| `JWT_SECRET` | да | подпись пользовательских access-токенов, минимум 32 случайных символа |
+| `COOKIE_SECURE` | production | разрешает отправку refresh-cookie только по HTTPS |
+| `CORS_ORIGINS` | да | точный список разрешённых origins через запятую |
+| `OPENCODE_MODEL` | да | модель перевода и дайджеста в формате `provider/model` |
+| `*_API_KEY` discovery-провайдеров | нет | без них продолжает работать RSS |
 
-Для OpenCode Go ключ добавляется в persistent volume контейнера стандартной командой `opencode auth login -p opencode-go -m 'API Key'`. Модель `opencode-go/qwen3.7-plus` вызывается через официальный Go endpoint: это обходит зависание CLI-транспорта в Docker, но использует те же сохранённые credentials и выбранную модель.
+Полный шаблон находится в [.env.example](.env.example). Реальный `.env` игнорируется Git и никогда не должен попадать в коммит.
 
-Discovery запрашивает несколько локалей Bing News и принимает материалы на разных языках. Нерусская статья перед сохранением переводится на русский; поле `language` становится `ru`, исходный язык остаётся в `original_language`, а `url` всегда ведёт на оригинал. Если перевод не прошёл строгую JSON/языковую валидацию, иностранный текст не публикуется.
+## Авторизация
 
-Если `API_KEY` задан, все пути кроме health/docs требуют заголовок:
+1. `POST /auth/register` создаёт пользователя и сохраняет только Argon2 hash.
+2. `POST /auth/login` возвращает access JWT и устанавливает случайный refresh-токен в `HttpOnly` cookie.
+3. Frontend передаёт access JWT в `Authorization: Bearer ...`.
+4. После `401` frontend один раз вызывает `/auth/refresh`, backend ротирует refresh-токен и повторяет исходный запрос.
+5. `POST /auth/logout` отзывает refresh-токен и удаляет cookie.
+
+В БД хранится SHA256 refresh-токена, а не сам секрет. Старые demo-пользователи получают специальный невалидный hash. При первой регистрации с прежним email аккаунт безопасно переводится на парольную схему.
+
+## Ручной сбор новостей
 
 ```text
-X-API-Key: <API_KEY>
+POST /topics/{id}/run → 202 { taskId, status: "queued" }
+                       ↓
+GET /jobs/{taskId} → pending | started | success | failure
 ```
 
-В production Swagger/ReDoc отключены.
+API не выполняет ML/discovery внутри HTTP-процесса. Задача попадает в Redis и выполняется контейнером `worker`. Redis-lock не позволяет поставить один и тот же topic одновременно несколько раз.
 
-## Суммаризация и skill
-
-Project skill хранится в `.opencode/skills/news-event-summary/SKILL.md`. `opencode.json` явно разрешает skill tool, а `AGENTS.md` описывает правило для task-workspace.
-
-Backend дополнительно встраивает полный текст skill в `TASK.md`. Поэтому результат не зависит от того, решит ли модель самостоятельно вызвать skill tool. Ответ проверяется до возврата клиенту:
-
-- запрещены уточняющие вопросы и разговорные ответы;
-- обязательны разделы дайджеста, нумерация и URL источников;
-- контролируется `top_k`;
-- битые/CJK-фрагменты отклоняются;
-- при ошибке формата выполняется повторная генерация, затем возвращается `502`.
-
-Пример:
+Логи:
 
 ```bash
-curl -X POST http://127.0.0.1:8000/summarize-news \
-  -H 'Content-Type: application/json' \
-  -H "X-API-Key: $API_KEY" \
-  --data '{"articles":[{"title":"Example release","url":"https://example.com/news"}],"top_k":3}'
+docker compose logs -f api worker
 ```
 
-## Проверки
+Повторный ручной запуск:
+
+```bash
+docker compose restart worker
+```
+
+## Разработка backend без полного Compose
+
+Инфраструктуру всё равно удобно поднять контейнерами. Установите Python 3.11–3.13 и Poetry:
 
 ```bash
 poetry install --with dev
+poetry run alembic upgrade head
+poetry run uvicorn app.api.main:app --reload
+poetry run celery -A app.worker.celery_app worker --loglevel=INFO --pool=solo
+```
+
+На Windows Celery запускайте с `--pool=solo`. На Linux production используется стандартный prefork pool.
+
+Проверки перед коммитом:
+
+```bash
 poetry run ruff check app tests scripts migrations
 poetry run ruff format --check app tests scripts migrations
 poetry run pytest -q
 python -m compileall -q app migrations scripts tests
 ```
 
-Проверка чистой БД и production-стека:
+## API
+
+В development Swagger доступен на `/docs`. В production Swagger и ReDoc отключены.
+
+Основные пользовательские endpoints:
+
+| Метод | Путь | Назначение |
+|---|---|---|
+| POST | `/auth/register` | регистрация |
+| POST | `/auth/login` | access + refresh session |
+| POST | `/auth/refresh` | ротация сессии |
+| POST | `/auth/logout` | выход |
+| GET | `/auth/me` | текущий пользователь |
+| GET/POST | `/topics` | список/создание тем |
+| POST/DELETE | `/topics/{id}/subscribe` | подписка |
+| DELETE | `/topics/{id}` | удалить свою тему |
+| POST | `/topics/{id}/run` | вручную собрать новости |
+| GET | `/jobs/{taskId}` | состояние Celery-задачи |
+| GET | `/news?topic=&page=&pageSize=` | лента |
+| GET | `/news/{id}` | статья |
+| POST/DELETE | `/news/{id}/read` | статус прочтения |
+| GET | `/search?query=` | семантический поиск |
+
+Все endpoints кроме health требуют внутренний `X-API-Key`; пользовательские данные дополнительно требуют Bearer JWT. В штатной схеме браузер не знает `X-API-Key`: его добавляет Nginx.
+
+## Замена сервиса сбора новостей
+
+Discovery намеренно изолирован от ingestion, ML, БД, очереди и API. Инструкция для разработчика нового провайдера: [docs/discovery-provider.md](docs/discovery-provider.md).
+
+Ключевое правило: новый сервис должен вернуть нормализованный список найденных материалов и не должен самостоятельно сохранять их в PostgreSQL или Qdrant.
+
+## Обновление сервера
 
 ```bash
-docker compose down -v
-docker compose up -d --build
+git pull --ff-only
+docker compose build
+docker compose up -d
 docker compose ps
-docker compose exec -T postgres psql -U ai_news -d ai_news -c '\dt'
+docker compose logs --tail=100 api worker
 ```
 
-`down -v` удаляет данные и допустим только для тестового окружения.
+API применяет миграции до старта. Если миграция завершается ошибкой, API не запускается — это защищает приложение от работы на несовместимой схеме.
 
-## Эксплуатация
+Перед обновлением рабочей БД сделайте backup:
 
 ```bash
-docker compose logs -f api
-docker compose restart api
-docker compose pull postgres redis qdrant
-docker compose up -d --build
+docker compose exec -T postgres \
+  pg_dump -U ai_news -d ai_news -Fc > ai_news.dump
 ```
 
-Если persistent volume PostgreSQL был создан с одним `POSTGRES_PASSWORD`, а затем пароль в `.env` изменили, контейнер базы останется healthy, но API не сможет применить миграции. Нельзя удалять volume с рабочими данными. Нужно вернуть исходный пароль либо синхронизировать пароль роли PostgreSQL с `.env`, после чего пересоздать API. Проверка успешного запуска:
+Не выполняйте `docker compose down -v` на сервере: `-v` удаляет данные PostgreSQL, Redis и Qdrant.
 
-```bash
-docker compose logs api | grep 'Database migrations are current'
-docker compose exec -T api alembic current
-docker compose exec -T api alembic heads
-```
+Подробный production runbook: [docs/deployment.md](docs/deployment.md).
 
-Каталог фронтенда должен находиться рядом с backend в `../ai-news-aggregator-frontend`; другой путь задаётся через `FRONTEND_CONTEXT`. Демо-логин идентифицирует пользователя по email и предназначен только для демонстрационного стенда, а не для публичного production-доступа.
+## Командная работа
 
-После создания темы frontend запускает фоновый discovery через `POST /topics/{id}/run`. API отвечает `202` сразу, а интерфейс опрашивает ленту до появления первых статей. Для поиска по произвольной теме без внешнего API-ключа используется Bing News RSS; настроенные поисковые провайдеры продолжают работать параллельно.
+- Не коммитьте `.env`, ключи, дампы БД и model cache.
+- Миграции добавляйте новым Alembic revision; не переписывайте уже применённые revision.
+- Discovery-провайдеры должны соответствовать единому контракту.
+- Frontend и backend меняются в отдельных репозиториях; связанный merge request должен ссылаться на второй MR.
+- Перед push запускайте backend-тесты и frontend `npm run build`.
 
-Для публичного production-домена следует поставить перед портом `8000` reverse proxy (Caddy/Nginx/Traefik) с TLS и оставить API key включённым.
-
-## Известные ограничения
-
-- Story-tracking между разными discovery-запусками пока не реализован: похожее продолжающееся событие может создать новую story.
-- Discovery-задачи запускаются в процессе API; для высокой нагрузки нужен отдельный worker/queue.
-- Планировщик периодического discovery не включён.
-- Первый embedding-запрос медленный из-за скачивания и загрузки BGE-M3.
-- Сбор иностранных материалов зависит от доступности настроенной OpenCode-модели; при временной ошибке такой пакет будет повторён следующим запуском discovery.
+История архитектурных решений и границы модулей описаны в [docs/architecture.md](docs/architecture.md).

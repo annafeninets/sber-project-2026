@@ -1,40 +1,30 @@
-import pytest
-from fastapi import BackgroundTasks
+from types import SimpleNamespace
 
 from app.api import main
 
 
 class FakeTopicRepository:
     def __init__(self, db):
-        pass
+        self.db = db
 
     def get_by_id(self, topic_id):
-        return object() if topic_id == 7 else None
+        return SimpleNamespace(id=topic_id, is_system=True, owner_id=None) if topic_id == 7 else None
 
 
-@pytest.mark.asyncio
-async def test_topic_run_is_queued_without_waiting_for_discovery(monkeypatch) -> None:
-    background_tasks = BackgroundTasks()
-    main.running_topic_ids.clear()
+def test_topic_run_is_queued_in_worker(monkeypatch) -> None:
     monkeypatch.setattr(main, "TopicRepository", FakeTopicRepository)
+    monkeypatch.setattr(main, "enqueue_topic", lambda topic_id, limit: ("task-123", "queued"))
 
-    response = await main.run_topic_now(7, background_tasks, limit=20, db=object())
+    response = main.run_topic_now(7, limit=20, user=SimpleNamespace(id=1), db=object())
 
-    assert response == {"topic_id": 7, "status": "started"}
-    assert len(background_tasks.tasks) == 1
-    assert 7 in main.running_topic_ids
-    main.running_topic_ids.clear()
+    assert response == {"topicId": "7", "taskId": "task-123", "status": "queued"}
 
 
-@pytest.mark.asyncio
-async def test_duplicate_topic_run_is_not_queued_twice(monkeypatch) -> None:
-    background_tasks = BackgroundTasks()
-    main.running_topic_ids.clear()
-    main.running_topic_ids.add(7)
+def test_duplicate_topic_run_returns_existing_task(monkeypatch) -> None:
     monkeypatch.setattr(main, "TopicRepository", FakeTopicRepository)
+    monkeypatch.setattr(main, "enqueue_topic", lambda topic_id, limit: ("task-existing", "already_running"))
 
-    response = await main.run_topic_now(7, background_tasks, limit=20, db=object())
+    response = main.run_topic_now(7, limit=20, user=SimpleNamespace(id=1), db=object())
 
-    assert response == {"topic_id": 7, "status": "already_running"}
-    assert background_tasks.tasks == []
-    main.running_topic_ids.clear()
+    assert response["taskId"] == "task-existing"
+    assert response["status"] == "already_running"

@@ -1,0 +1,29 @@
+image: python:3.11-slim
+
+stages:
+  - verify
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.cache/pip"
+  POETRY_CACHE_DIR: "$CI_PROJECT_DIR/.cache/poetry"
+  POETRY_VIRTUALENVS_IN_PROJECT: "true"
+
+cache:
+  key:
+    files:
+      - poetry.lock
+  paths:
+    - .cache/
+    - .venv/
+
+verify-backend:
+  stage: verify
+  before_script:
+    - apt-get update && apt-get install --yes --no-install-recommends libgomp1
+    - pip install "poetry==2.4.1"
+    - poetry install --with dev --no-root
+  script:
+    - poetry run ruff check app tests scripts migrations
+    - poetry run ruff format --check app tests scripts migrations
+    - poetry run pytest -q
+    - poetry run python -m compileall -q app migrations scripts tests

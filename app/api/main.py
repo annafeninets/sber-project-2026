@@ -1,25 +1,48 @@
 import hmac
+from datetime import UTC, datetime
 
 import uvicorn
-from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
 from app.config.logging import logger
 from app.config.settings import settings
-from app.core.schemas import ArticleResponse, TopicResponse, UserCreate, UserResponse
+from app.core.models import Topic, User
+from app.core.schemas import (
+    AccessTokenResponse,
+    ArticleResponse,
+    CollectionJobResponse,
+    LoginRequest,
+    NewsItemResponse,
+    PaginatedNewsResponse,
+    ReadStateResponse,
+    TopicApiResponse,
+    UserApiResponse,
+    UserCreate,
+)
 from app.opencode_runner import (
     OpenCodeError,
     OpenCodeInvalidOutputError,
     OpenCodeTimeoutError,
     run_opencode_news_summary,
 )
-from app.pipeline import run_all_active_topics, run_search, run_topic
+from app.pipeline import run_search
 from app.processing.embeddings import embedding_model
 from app.schemas import SummarizeNewsRequest
+from app.security import (
+    create_access_token,
+    hash_password,
+    hash_refresh_token,
+    new_refresh_token,
+    normalize_email,
+    verify_password,
+)
 from app.storage.postgres import engine
 from app.storage.qdrant import qdrant_client
 from app.storage.redis import redis_client
@@ -27,14 +50,14 @@ from app.storage.repositories.article_repository import ArticleRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
 from app.storage.repositories.user_repository import UserRepository
+from app.topic_jobs import enqueue_topic, get_job_status
 
 app = FastAPI(
     title="AI News Aggregator API",
+    version="1.0.0",
     docs_url=None if settings.APP_ENV == "production" else "/docs",
     redoc_url=None if settings.APP_ENV == "production" else "/redoc",
 )
-
-running_topic_ids: set[int] = set()
 
 app.add_middleware(
     CORSMiddleware,
@@ -45,30 +68,154 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(HTTPException)
+async def http_error_handler(_request: Request, exc: HTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"error": {"code": f"http_{exc.status_code}", "message": str(exc.detail)}},
+        headers=exc.headers,
+    )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error_handler(_request: Request, exc: RequestValidationError):
+    fields = {".".join(str(part) for part in error["loc"][1:]): error["msg"] for error in exc.errors()}
+    return JSONResponse(
+        status_code=422,
+        content={"error": {"code": "validation_error", "message": "Request validation failed", "fields": fields}},
+    )
+
+
+@app.exception_handler(Exception)
+async def unexpected_error_handler(request: Request, exc: Exception):
+    logger.exception(f"Unhandled API error for {request.method} {request.url.path}: {exc}")
+    return JSONResponse(
+        status_code=500,
+        content={"error": {"code": "internal_error", "message": "Internal server error"}},
+    )
+
+
 @app.middleware("http")
 async def require_api_key(request: Request, call_next):
     public_paths = {"/health", "/health/live", "/docs", "/redoc", "/openapi.json"}
     if settings.API_KEY and request.url.path not in public_paths:
         provided = request.headers.get("X-API-Key", "")
         if not hmac.compare_digest(provided, settings.API_KEY):
-            return JSONResponse(status_code=401, content={"detail": "Invalid or missing API key"})
+            return JSONResponse(
+                status_code=401,
+                content={"error": {"code": "invalid_api_key", "message": "Invalid or missing API key"}},
+            )
     return await call_next(request)
+
+
+def _set_refresh_cookie(response: Response, token: str) -> None:
+    response.set_cookie(
+        key="refresh",
+        value=token,
+        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 86400,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="lax",
+        path="/api/auth",
+        domain=settings.COOKIE_DOMAIN or None,
+    )
+
+
+def _clear_refresh_cookie(response: Response) -> None:
+    response.delete_cookie(
+        key="refresh",
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="lax",
+        path="/api/auth",
+        domain=settings.COOKIE_DOMAIN or None,
+    )
+
+
+def _user_payload(user: User) -> dict:
+    return {"id": str(user.id), "email": user.email, "displayName": user.email.split("@", 1)[0]}
+
+
+def _issue_session(response: Response, user: User, repo: UserRepository) -> AccessTokenResponse:
+    access_token, expires_in = create_access_token(user.id)
+    refresh_token, refresh_hash, expires_at = new_refresh_token()
+    repo.add_refresh_token(refresh_hash, user.id, expires_at)
+    _set_refresh_cookie(response, refresh_token)
+    return AccessTokenResponse(access_token=access_token, expires_in=expires_in)
+
+
+@app.post("/auth/register", status_code=status.HTTP_201_CREATED, response_model=UserApiResponse)
+def register(payload: UserCreate, db=Depends(get_db)) -> dict:
+    repo = UserRepository(db)
+    email = normalize_email(payload.email)
+    existing = repo.get_by_email(email)
+    if existing and existing.password_hash.startswith("!legacy-account-reset-required"):
+        return _user_payload(repo.set_password(existing, hash_password(payload.password)))
+    if existing:
+        raise HTTPException(status_code=409, detail="Email is already registered")
+    try:
+        user = repo.create(email=email, password_hash=hash_password(payload.password))
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Email is already registered") from exc
+    return _user_payload(user)
+
+
+@app.post("/auth/login", response_model=AccessTokenResponse)
+def login(payload: LoginRequest, response: Response, db=Depends(get_db)) -> AccessTokenResponse:
+    repo = UserRepository(db)
+    user = repo.get_by_email(normalize_email(payload.email))
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    return _issue_session(response, user, repo)
+
+
+@app.post("/auth/refresh", response_model=AccessTokenResponse)
+def refresh_session(request: Request, response: Response, db=Depends(get_db)) -> AccessTokenResponse:
+    raw_token = request.cookies.get("refresh")
+    if not raw_token:
+        raise HTTPException(status_code=401, detail="Refresh token is missing")
+    repo = UserRepository(db)
+    token = repo.get_refresh_token(hash_refresh_token(raw_token))
+    if not token or token.revoked_at or token.expires_at <= datetime.now(UTC).replace(tzinfo=None):
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=401, detail="Refresh token is invalid or expired")
+    user = repo.get_by_id(token.user_id)
+    if not user:
+        _clear_refresh_cookie(response)
+        raise HTTPException(status_code=401, detail="User no longer exists")
+    repo.revoke_refresh_token(token.token_hash)
+    return _issue_session(response, user, repo)
+
+
+@app.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+def logout(request: Request, response: Response, db=Depends(get_db)) -> Response:
+    raw_token = request.cookies.get("refresh")
+    if raw_token:
+        UserRepository(db).revoke_refresh_token(hash_refresh_token(raw_token))
+    _clear_refresh_cookie(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@app.get("/auth/me", response_model=UserApiResponse)
+def current_user(user: User = Depends(get_current_user)) -> dict:
+    return _user_payload(user)
 
 
 @app.get("/articles")
 async def get_articles(
     limit: int = 50,
     source: str | None = None,
+    _user: User = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """Последние русскоязычные статьи с возможностью фильтрации по источнику."""
-    repo = ArticleRepository(db)
-    articles = repo.get_recent(limit=limit, source=source, language="ru")
+    articles = ArticleRepository(db).get_recent(limit=min(max(limit, 1), 200), source=source, language="ru")
     return {"total": len(articles), "articles": articles}
 
 
 @app.get("/articles/{article_id}", response_model=ArticleResponse)
-async def get_article(article_id: int, db=Depends(get_db)):
+async def get_article(article_id: int, _user: User = Depends(get_current_user), db=Depends(get_db)):
     article = ArticleRepository(db).get_by_id(article_id)
     if not article or article.language != "ru":
         raise HTTPException(status_code=404, detail="Article not found")
@@ -76,39 +223,36 @@ async def get_article(article_id: int, db=Depends(get_db)):
 
 
 @app.get("/stories")
-async def get_stories(limit: int = 20, db=Depends(get_db)):
-    """Получить сохранённые истории (кластеры статей), уже построенные discovery-пайплайном"""
-    repo = StoryRepository(db)
-    stories = repo.list_recent(limit=limit)
-
+async def get_stories(limit: int = 20, _user: User = Depends(get_current_user), db=Depends(get_db)):
+    stories = StoryRepository(db).list_recent(limit=min(max(limit, 1), 100))
     result = []
-    for s in stories:
-        russian_articles = [article for article in s.articles if article.language == "ru"]
+    for story in stories:
+        russian_articles = [article for article in story.articles if article.language == "ru"]
         if not russian_articles:
             continue
         result.append(
             {
-                "id": s.id,
-                "title": s.title,
-                "summary": s.summary,
-                "topic": s.topic,
-                "cluster_id": s.cluster_id,
-                "created_at": s.created_at,
+                "id": story.id,
+                "title": story.title,
+                "summary": story.summary,
+                "topic": story.topic,
+                "cluster_id": story.cluster_id,
+                "created_at": story.created_at,
+                "updated_at": story.updated_at,
                 "size": len(russian_articles),
                 "articles": [
                     {
-                        "id": a.id,
-                        "title": a.title,
-                        "url": a.url,
-                        "source": a.source,
-                        "language": a.language,
-                        "original_language": a.original_language,
+                        "id": article.id,
+                        "title": article.title,
+                        "url": article.url,
+                        "source": article.source,
+                        "language": article.language,
+                        "original_language": article.original_language,
                     }
-                    for a in russian_articles
+                    for article in russian_articles
                 ],
             }
         )
-
     return {"total_stories": len(result), "stories": result}
 
 
@@ -117,46 +261,35 @@ async def semantic_search(
     query: str,
     limit: int = 10,
     score_threshold: float = 0.3,
+    _user: User = Depends(get_current_user),
     db=Depends(get_db),
 ):
-    """
-    Семантический поиск по уже собранным статьям через Qdrant.
-    score_threshold — минимальная косинусная схожесть (0..1)
-    """
     if not query.strip():
-        raise HTTPException(status_code=400, detail="query не может быть пустым")
-
-    query_vector = embedding_model.get_embedding(query)
+        raise HTTPException(status_code=400, detail="query must not be empty")
     hits = qdrant_client.search_similar(
-        query_vector=query_vector,
-        limit=limit,
-        score_threshold=score_threshold,
+        query_vector=embedding_model.get_embedding(query), limit=min(max(limit, 1), 50), score_threshold=score_threshold
     )
-
     repo = ArticleRepository(db)
     results = []
     for hit in hits:
         payload = hit.get("payload", {}) or {}
         article_id = payload.get("article_id")
         article = repo.get_by_id(article_id) if article_id else None
-        language = article.language if article else payload.get("language")
-        if language != "ru":
+        if not article or article.language != "ru":
             continue
-
         results.append(
             {
                 "score": hit.get("score"),
-                "article_id": article_id,
-                "title": article.title if article else payload.get("title"),
-                "url": article.url if article else payload.get("url"),
-                "source": article.source if article else payload.get("source"),
-                "language": language,
-                "original_language": article.original_language if article else payload.get("original_language"),
-                "content_preview": (article.content[:500] if article and article.content else None),
-                "published_date": article.published_date if article else None,
+                "article_id": article.id,
+                "title": article.title,
+                "url": article.url,
+                "source": article.source,
+                "language": article.language,
+                "original_language": article.original_language,
+                "content_preview": article.content[:500] if article.content else None,
+                "published_date": article.published_date,
             }
         )
-
     return {"query": query, "total": len(results), "results": results}
 
 
@@ -174,195 +307,203 @@ def health():
         checks["postgres"] = "ok"
     except Exception:
         checks["postgres"] = "unavailable"
-
     try:
         redis_client.ping()
         checks["redis"] = "ok"
     except Exception:
         checks["redis"] = "unavailable"
-
     try:
         qdrant_client.ping()
         checks["qdrant"] = "ok"
     except Exception:
         checks["qdrant"] = "unavailable"
-
-    healthy = all(status == "ok" for status in checks.values())
-    content = {"status": "healthy" if healthy else "unhealthy", "services": checks}
-    return JSONResponse(status_code=200 if healthy else 503, content=content)
-
-
-# ---------------------------------------------------------------------------
-# Централизованный discovery: поиск по запросу пользователя + база топиков
-# ---------------------------------------------------------------------------
+    healthy = all(value == "ok" for value in checks.values())
+    return JSONResponse(
+        status_code=200 if healthy else 503,
+        content={"status": "healthy" if healthy else "unhealthy", "services": checks},
+    )
 
 
 class SearchRequest(BaseModel):
-    query: str
-    limit: int = 50
+    query: str = Field(min_length=1, max_length=500)
+    limit: int = Field(default=50, ge=1, le=200)
 
 
 class TopicCreateRequest(BaseModel):
-    query: str
-    label: str | None = None
-    language: str | None = None
-    is_system: bool = False
+    name: str = Field(min_length=2, max_length=40)
+
+
+def _topic_payload(topic: Topic, subscribed_ids: set[int]) -> dict:
+    return {
+        "id": str(topic.id),
+        "name": topic.label or topic.query,
+        "slug": str(topic.id),
+        "kind": "fixed" if topic.is_system else "user",
+        "subscribed": topic.id in subscribed_ids,
+        "ownerId": str(topic.owner_id) if topic.owner_id else None,
+        "lastRunAt": topic.last_run_at,
+    }
+
+
+def _get_visible_topic(topic_id: int, user: User, repo: TopicRepository) -> Topic:
+    topic = repo.get_by_id(topic_id)
+    if not topic or (not topic.is_system and topic.owner_id != user.id):
+        raise HTTPException(status_code=404, detail="Topic not found")
+    return topic
 
 
 @app.post("/discovery/search")
-async def discovery_search(payload: SearchRequest):
-    """
-    Пользователь вводит запрос -> запускается полный цикл discovery по нему
-    (поисковые источники ищут именно по этому query, фиды просто добавляют
-    последние новости) -> результат привязывается к топику с этим query
-    (повторный поиск по той же теме копит статьи в один и тот же пул).
-
-    Синхронный вызов: запрос держится, пока не пройдёт весь пайплайн
-    (discovery -> скачивание -> embeddings -> Qdrant). Хотелось бы вынести как фоновый процесс и чисто poll результата делать
-    """
-    if not payload.query.strip():
-        raise HTTPException(status_code=400, detail="query не может быть пустым")
-
-    result = await run_search(query=payload.query, limit=payload.limit)
-    return result
+async def discovery_search(payload: SearchRequest, _user: User = Depends(get_current_user)):
+    return await run_search(query=payload.query, limit=payload.limit, owner_id=_user.id)
 
 
-@app.post("/topics", response_model=TopicResponse)
-async def create_topic(payload: TopicCreateRequest, db=Depends(get_db)):
-    """
-    Создать топик (для предустановленных тем — is_system=True).
-    Если топик с таким query уже есть — вернёт существующий.
-    """
+@app.get("/topics", response_model=list[TopicApiResponse])
+def list_topics(user: User = Depends(get_current_user), db=Depends(get_db)) -> list[dict]:
+    topic_repo = TopicRepository(db)
+    subscribed_ids = {topic.id for topic in UserRepository(db).list_topics(user.id)}
+    return [_topic_payload(topic, subscribed_ids) for topic in topic_repo.list_visible(user.id)]
+
+
+@app.post("/topics", status_code=status.HTTP_201_CREATED, response_model=TopicApiResponse)
+def create_topic(payload: TopicCreateRequest, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
     repo = TopicRepository(db)
-    topic = repo.get_or_create(query=payload.query, label=payload.label, is_system=payload.is_system)
-    topic.language = "ru"
-    repo.commit()
-    return topic
+    if repo.get_by_query(payload.name, owner_id=user.id):
+        raise HTTPException(status_code=409, detail="You already have a topic with this name")
+    try:
+        topic = repo.get_or_create(query=payload.name, label=payload.name, owner_id=user.id)
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="You already have a topic with this name") from exc
+    UserRepository(db).subscribe(user.id, topic.id)
+    return _topic_payload(topic, {topic.id})
 
 
-@app.get("/topics", response_model=list[TopicResponse])
-async def list_topics(system_only: bool = False, active_only: bool = False, db=Depends(get_db)):
-    """
-    Список топиков. system_only=True — только предустановленные (для экрана
-    выбора тем при регистрации).
-    """
-    repo = TopicRepository(db)
-    if system_only:
-        return list(repo.list_system_topics())
-    return list(repo.list_all(only_active=active_only))
-
-
-@app.get("/topics/{topic_id}/articles")
-async def get_topic_articles(topic_id: int, limit: int = 50, db=Depends(get_db)):
-    """Статьи, накопленные по конкретному топику — то, что видит подписанный пользователь."""
-    repo = TopicRepository(db)
-    articles = repo.get_articles(topic_id, limit=limit)
-    return {"topic_id": topic_id, "total": len(articles), "articles": articles}
-
-
-@app.patch("/topics/{topic_id}", response_model=TopicResponse)
-async def update_topic(topic_id: int, is_active: bool, db=Depends(get_db)):
-    """Включить/выключить топик для планового discovery."""
-    repo = TopicRepository(db)
-    topic = repo.set_active(topic_id, is_active)
+@app.delete("/topics/{topic_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_topic(topic_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> Response:
+    topic = TopicRepository(db).get_by_id(topic_id)
     if not topic:
         raise HTTPException(status_code=404, detail="Topic not found")
-    return topic
+    if topic.is_system or topic.owner_id != user.id:
+        raise HTTPException(status_code=403, detail="Only the owner can delete a custom topic")
+    TopicRepository(db).delete(topic_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
-@app.delete("/topics/{topic_id}")
-async def delete_topic(topic_id: int, db=Depends(get_db)):
-    repo = TopicRepository(db)
-    if not repo.delete(topic_id):
-        raise HTTPException(status_code=404, detail="Topic not found")
-    return {"deleted": topic_id}
+@app.post("/topics/{topic_id}/subscribe")
+def subscribe(topic_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    _get_visible_topic(topic_id, user, TopicRepository(db))
+    UserRepository(db).subscribe(user.id, topic_id)
+    return {"subscribed": True}
 
 
-async def _run_topic_in_background(topic_id: int, limit: int) -> None:
-    try:
-        await run_topic(topic_id=topic_id, limit=limit)
-    except Exception:
-        logger.exception(f"Background discovery failed for topic {topic_id}")
-    finally:
-        running_topic_ids.discard(topic_id)
+@app.delete("/topics/{topic_id}/subscribe")
+def unsubscribe(topic_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    _get_visible_topic(topic_id, user, TopicRepository(db))
+    UserRepository(db).unsubscribe(user.id, topic_id)
+    return {"subscribed": False}
 
 
-@app.post("/topics/{topic_id}/run", status_code=202)
-async def run_topic_now(topic_id: int, background_tasks: BackgroundTasks, limit: int = 20, db=Depends(get_db)):
-    """Поставить discovery по топику в фоновую очередь и сразу вернуть управление клиенту."""
-    if not TopicRepository(db).get_by_id(topic_id):
-        raise HTTPException(status_code=404, detail="Topic not found")
-    if topic_id in running_topic_ids:
-        return {"topic_id": topic_id, "status": "already_running"}
-
-    running_topic_ids.add(topic_id)
-    background_tasks.add_task(_run_topic_in_background, topic_id, limit)
-    return {"topic_id": topic_id, "status": "started"}
-
-
-@app.post("/discovery/run-topics")
-async def discovery_run_all_topics(background_tasks: BackgroundTasks, limit_per_topic: int = 50):
-    """
-    Плановый прогон discovery по ВСЕМ активным топикам в базе.
-    Пока вызывается вручную, дальше планируется подключить APScheduler/Celery beat.
-    """
-    background_tasks.add_task(run_all_active_topics, limit_per_topic)
-    return {"status": "started", "message": "Discovery по активным топикам запущен в фоне"}
+@app.post(
+    "/topics/{topic_id}/run",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=CollectionJobResponse,
+)
+def run_topic_now(
+    topic_id: int,
+    limit: int = Query(default=20, ge=1, le=100),
+    user: User = Depends(get_current_user),
+    db=Depends(get_db),
+) -> dict:
+    _get_visible_topic(topic_id, user, TopicRepository(db))
+    task_id, job_status = enqueue_topic(topic_id, limit)
+    return {"topicId": str(topic_id), "taskId": task_id, "status": job_status}
 
 
-@app.post("/users", response_model=UserResponse)
-async def create_user(payload: UserCreate, db=Depends(get_db)):
-    """Создать (или вернуть существующего) пользователя по email"""
-    repo = UserRepository(db)
-    return repo.get_or_create(email=payload.email)
+@app.get("/jobs/{task_id}")
+def job_status(task_id: str, _user: User = Depends(get_current_user)) -> dict:
+    return get_job_status(task_id)
 
 
-@app.get("/users/{user_id}", response_model=UserResponse)
-async def get_user(user_id: int, db=Depends(get_db)):
-    repo = UserRepository(db)
-    user = repo.get_by_id(user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    return user
+def _article_payload(article, topic: Topic, read: bool, include_body: bool = False) -> dict:
+    content = article.content or article.summary or article.title
+    paragraphs = [line.strip() for line in content.splitlines() if line.strip()]
+    payload = {
+        "id": str(article.id),
+        "topicId": str(topic.id),
+        "topic": {"id": str(topic.id), "name": topic.label or topic.query, "slug": str(topic.id)},
+        "title": article.title,
+        "summary": article.summary or article.title,
+        "coverUrl": None,
+        "sourceUrl": article.url,
+        "publishedAt": article.published_date or article.created_at,
+        "source": article.source,
+        "read": read,
+    }
+    if include_body:
+        payload["body"] = paragraphs or [article.title]
+    return payload
 
 
-@app.post("/users/{user_id}/topics/{topic_id}")
-async def subscribe_to_topic(user_id: int, topic_id: int, db=Depends(get_db)):
-    """Подписать пользователя на топик (экран выбора тем при регистрации)"""
-    user_repo = UserRepository(db)
+@app.get("/news", response_model=PaginatedNewsResponse)
+def list_news(
+    topic_id: int = Query(alias="topic"),
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=20, alias="pageSize", ge=1, le=50),
+    user: User = Depends(get_current_user),
+    db=Depends(get_db),
+) -> dict:
     topic_repo = TopicRepository(db)
-
-    if not user_repo.get_by_id(user_id):
-        raise HTTPException(status_code=404, detail="User not found")
-    if not topic_repo.get_by_id(topic_id):
-        raise HTTPException(status_code=404, detail="Topic not found")
-
-    user_repo.subscribe(user_id, topic_id)
-    return {"user_id": user_id, "topic_id": topic_id, "subscribed": True}
-
-
-@app.delete("/users/{user_id}/topics/{topic_id}")
-async def unsubscribe_from_topic(user_id: int, topic_id: int, db=Depends(get_db)):
-    repo = UserRepository(db)
-    if not repo.unsubscribe(user_id, topic_id):
-        raise HTTPException(status_code=404, detail="Subscription not found")
-    return {"user_id": user_id, "topic_id": topic_id, "subscribed": False}
+    topic = _get_visible_topic(topic_id, user, topic_repo)
+    articles, total = topic_repo.get_articles_page(topic_id, offset=(page - 1) * page_size, limit=page_size)
+    user_repo = UserRepository(db)
+    read_ids = user_repo.read_article_ids(user.id, [article.id for article in articles])
+    return {
+        "items": [_article_payload(article, topic, article.id in read_ids) for article in articles],
+        "page": page,
+        "pageSize": page_size,
+        "total": total,
+        "hasMore": page * page_size < total,
+    }
 
 
-@app.get("/users/{user_id}/topics", response_model=list[TopicResponse])
-async def get_user_topics(user_id: int, db=Depends(get_db)):
-    """Топики, на которые подписан пользователь"""
-    repo = UserRepository(db)
-    if not repo.get_by_id(user_id):
-        raise HTTPException(status_code=404, detail="User not found")
-    return list(repo.list_topics(user_id))
+def _article_and_topic(article_id: int, user: User, db):
+    article = ArticleRepository(db).get_by_id(article_id)
+    if not article or article.language != "ru":
+        raise HTTPException(status_code=404, detail="News item not found")
+    visible_topic = next(
+        (topic for topic in article.topics if topic.is_system or topic.owner_id == user.id),
+        None,
+    )
+    if not visible_topic:
+        raise HTTPException(status_code=404, detail="News item not found")
+    return article, visible_topic
+
+
+@app.get("/news/{article_id}", response_model=NewsItemResponse)
+def news_detail(article_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    article, topic = _article_and_topic(article_id, user, db)
+    is_read = article.id in UserRepository(db).read_article_ids(user.id, [article.id])
+    return _article_payload(article, topic, is_read, include_body=True)
+
+
+@app.post("/news/{article_id}/read", response_model=ReadStateResponse)
+def mark_news_read(article_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    _article_and_topic(article_id, user, db)
+    UserRepository(db).mark_read(user.id, article_id)
+    return {"read": True}
+
+
+@app.delete("/news/{article_id}/read", response_model=ReadStateResponse)
+def unmark_news_read(article_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    _article_and_topic(article_id, user, db)
+    UserRepository(db).unmark_read(user.id, article_id)
+    return {"read": False}
 
 
 @app.post("/summarize-news", response_class=PlainTextResponse)
-def summarize_news(payload: SummarizeNewsRequest) -> PlainTextResponse:
+def summarize_news(payload: SummarizeNewsRequest, _user: User = Depends(get_current_user)) -> PlainTextResponse:
     if not payload.articles:
         raise HTTPException(status_code=400, detail="articles must not be empty")
-
     try:
         summary = run_opencode_news_summary(payload)
     except OpenCodeTimeoutError as exc:
@@ -371,48 +512,8 @@ def summarize_news(payload: SummarizeNewsRequest) -> PlainTextResponse:
         raise HTTPException(status_code=502, detail="Summarization model returned an invalid response") from exc
     except OpenCodeError as exc:
         raise HTTPException(status_code=502, detail="Summarization service failed") from exc
-
     return PlainTextResponse(summary, media_type="text/plain; charset=utf-8")
 
 
-@app.get("/users/{user_id}/feed")
-async def get_user_feed(user_id: int, limit_per_topic: int = 20, db=Depends(get_db)):
-    """
-    Персональная лента: статьи по всем топикам, на которые подписан пользователь,
-    отсортированные по дате, топики помечены явно.
-    """
-    user_repo = UserRepository(db)
-    topic_repo = TopicRepository(db)
-
-    if not user_repo.get_by_id(user_id):
-        raise HTTPException(status_code=404, detail="User not found")
-
-    topics = user_repo.list_topics(user_id)
-    feed = []
-    for topic in topics:
-        articles = topic_repo.get_articles(topic.id, limit=limit_per_topic)
-        for a in articles:
-            feed.append(
-                {
-                    "topic_id": topic.id,
-                    "topic_label": topic.label,
-                    "id": a.id,
-                    "title": a.title,
-                    "url": a.url,
-                    "source": a.source,
-                    "published_date": a.published_date,
-                    "created_at": a.created_at,
-                }
-            )
-
-    feed.sort(key=lambda a: a["created_at"], reverse=True)
-    return {"user_id": user_id, "topics_count": len(topics), "total": len(feed), "feed": feed}
-
-
 if __name__ == "__main__":
-    uvicorn.run(
-        "app.api.main:app",
-        host="0.0.0.0",
-        port=8000,
-        reload=False,
-    )
+    uvicorn.run("app.api.main:app", host="0.0.0.0", port=8000, reload=False)

@@ -29,7 +29,7 @@ RUN poetry config requests.max-retries 5 \
         if [ "$attempt" = 3 ]; then exit 1; fi; \
         sleep 5; \
     done \
-    && python -c "import fastapi, pydantic, torch"
+    && python -c "import celery, fastapi, jwt, pydantic, pwdlib, torch"
 
 COPY . .
 

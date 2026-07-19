@@ -47,8 +47,11 @@ curl http://localhost:8000/health
 curl -X POST http://localhost:8000/summarize-news \
   -H "Content-Type: application/json" \
   -H "X-API-Key: $API_KEY" \
+  -H "Authorization: Bearer $ACCESS_TOKEN" \
   -d @examples/request.json
 ```
+
+Access token получается через `POST /auth/login`. Полное описание авторизации и запуска находится в основном [README.md](README.md).
 
 ## Пример входного JSON
 
