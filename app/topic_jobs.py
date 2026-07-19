@@ -21,9 +21,31 @@ def enqueue_topic(topic_id: int, limit: int) -> tuple[str, str]:
 
 def get_job_status(task_id: str) -> dict[str, object]:
     result = AsyncResult(task_id, app=celery_app)
-    payload: dict[str, object] = {"taskId": task_id, "status": result.state.lower()}
+    state = result.state.upper()
+    status = {
+        "PENDING": "queued",
+        "RECEIVED": "queued",
+        "STARTED": "started",
+        "PROGRESS": "progress",
+        "SUCCESS": "success",
+        "FAILURE": "failure",
+        "RETRY": "retrying",
+        "REVOKED": "cancelled",
+    }.get(state, state.lower())
+    payload: dict[str, object] = {"taskId": task_id, "status": status}
+    if isinstance(result.info, dict):
+        for key in ("phase", "progress", "message"):
+            if key in result.info:
+                payload[key] = result.info[key]
     if result.successful():
         payload["result"] = result.result
+        payload.update({"phase": "complete", "progress": 100, "message": "Лента обновлена"})
     elif result.failed():
-        payload["error"] = "Collection failed; see worker logs for details"
+        payload.update(
+            {
+                "phase": "failed",
+                "progress": payload.get("progress", 0),
+                "error": "Не удалось обновить ленту. Попробуйте ещё раз; если ошибка повторится, обратитесь к администратору.",
+            }
+        )
     return payload

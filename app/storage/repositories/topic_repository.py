@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 
 from app.core.models import Article, Topic, TopicArticle
 
@@ -98,15 +98,81 @@ class TopicRepository(BaseRepository):
         russian_articles = [article for article in topic.articles if article.language == "ru"]
         return sorted(russian_articles, key=lambda a: a.created_at, reverse=True)[:limit]
 
-    def get_articles_page(self, topic_id: int, offset: int, limit: int) -> tuple[list[Article], int]:
-        filters = (TopicArticle.topic_id == topic_id, Article.language == "ru")
+    def get_articles_page(
+        self,
+        topic_id: int,
+        offset: int,
+        limit: int,
+        query: str | None = None,
+        source: str | None = None,
+        published_from: datetime | None = None,
+        published_to: datetime | None = None,
+        sort: str = "newest",
+        important_only: bool = False,
+    ) -> tuple[list[Article], int]:
+        effective_date = func.coalesce(Article.published_date, Article.created_at)
+        filters = [TopicArticle.topic_id == topic_id, Article.language == "ru"]
+        if query and query.strip():
+            escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            pattern = f"%{escaped}%"
+            filters.append(
+                or_(
+                    Article.title.ilike(pattern, escape="\\"),
+                    Article.summary.ilike(pattern, escape="\\"),
+                    Article.content.ilike(pattern, escape="\\"),
+                )
+            )
+        if source:
+            filters.append(Article.source == source)
+        if published_from:
+            filters.append(effective_date >= published_from)
+        if published_to:
+            filters.append(effective_date <= published_to)
+        if important_only:
+            filters.append(Article.importance_score >= 0.45)
+
         total = self.db.scalar(select(func.count()).select_from(TopicArticle).join(Article).where(*filters)) or 0
+        ordering = (
+            (Article.importance_score.desc(), effective_date.desc(), Article.id.desc())
+            if sort == "important"
+            else (effective_date.desc(), Article.importance_score.desc(), Article.id.desc())
+        )
         stmt = (
             select(Article)
             .join(TopicArticle, TopicArticle.article_id == Article.id)
             .where(*filters)
-            .order_by(Article.created_at.desc())
+            .order_by(*ordering)
             .offset(offset)
             .limit(limit)
         )
         return list(self.db.execute(stmt).scalars().all()), total
+
+    def list_sources(self, topic_id: int) -> list[str]:
+        stmt = (
+            select(Article.source)
+            .join(TopicArticle, TopicArticle.article_id == Article.id)
+            .where(
+                TopicArticle.topic_id == topic_id,
+                Article.language == "ru",
+                Article.source.is_not(None),
+                Article.source != "",
+            )
+            .distinct()
+            .order_by(Article.source.asc())
+        )
+        return list(self.db.execute(stmt).scalars().all())
+
+    def list_articles_without_ai_summary(self, topic_id: int, limit: int = 20) -> list[Article]:
+        stmt = (
+            select(Article)
+            .join(TopicArticle, TopicArticle.article_id == Article.id)
+            .where(
+                TopicArticle.topic_id == topic_id,
+                Article.language == "ru",
+                Article.summary_generated_by != "ai",
+                Article.content.is_not(None),
+            )
+            .order_by(func.coalesce(Article.published_date, Article.created_at).desc())
+            .limit(limit)
+        )
+        return list(self.db.execute(stmt).scalars().all())

@@ -1,8 +1,10 @@
 import asyncio
 import html
 import re
+from collections.abc import Callable
 from datetime import datetime
 
+from app.article_summarization import summarize_articles_in_russian
 from app.config.logging import logger
 from app.core.models import Article
 from app.ingestion.downloader import downloader
@@ -14,13 +16,16 @@ from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
 from app.translation import TRANSLATION_BATCH_SIZE, TRANSLATION_CONCURRENCY, translate_articles_to_russian
 
+ProgressCallback = Callable[[str, int, str], None]
 
-async def process_articles(articles: list[dict]) -> list[dict]:
+
+async def process_articles(articles: list[dict], progress_callback: ProgressCallback | None = None) -> list[dict]:
     """Full ingestion pipeline with duplicate protection"""
     processed = []
     extracted_articles = []
 
-    for raw in articles:
+    total_articles = max(len(articles), 1)
+    for position, raw in enumerate(articles, start=1):
         url = raw.get("url")
         if not url:
             continue
@@ -49,6 +54,12 @@ async def process_articles(articles: list[dict]) -> list[dict]:
         extracted["original_language"] = detected_lang
         extracted["language"] = detected_lang
         extracted_articles.append(extracted)
+        _report(
+            progress_callback,
+            "extracting",
+            15 + int((position / total_articles) * 30),
+            f"Загружено и распознано: {position} из {len(articles)}",
+        )
 
     ready_to_save = [article for article in extracted_articles if article["language"] == "ru"]
     foreign_articles = [article for article in extracted_articles if article["language"] != "ru"]
@@ -68,6 +79,7 @@ async def process_articles(articles: list[dict]) -> list[dict]:
         for offset in range(0, len(foreign_articles), TRANSLATION_BATCH_SIZE)
     ]
     if translation_batches:
+        _report(progress_callback, "translating", 48, f"Переводим статей: {len(foreign_articles)}")
         translated_batches = await asyncio.gather(*(translate_batch(batch) for batch in translation_batches))
         for translated_batch in translated_batches:
             ready_to_save.extend(translated_batch)
@@ -75,7 +87,24 @@ async def process_articles(articles: list[dict]) -> list[dict]:
     for article in ready_to_save:
         article["language"] = "ru"
 
-    for extracted in ready_to_save:
+    articles_without_ai_summary = [article for article in ready_to_save if not article.get("summary")]
+    if articles_without_ai_summary:
+        _report(
+            progress_callback,
+            "summarizing_articles",
+            54,
+            f"Делаем краткие содержания: {len(articles_without_ai_summary)}",
+        )
+        try:
+            summaries = await asyncio.to_thread(summarize_articles_in_russian, articles_without_ai_summary)
+            for item in summaries:
+                articles_without_ai_summary[item["index"]]["summary"] = item["summary"]
+                articles_without_ai_summary[item["index"]]["summary_generated_by"] = "ai"
+        except Exception as exc:
+            logger.exception(f"Could not create AI article summaries; extractive fallback will be used: {exc}")
+
+    ready_total = max(len(ready_to_save), 1)
+    for position, extracted in enumerate(ready_to_save, start=1):
         url = extracted["url"]
 
         # Hash
@@ -103,11 +132,16 @@ async def process_articles(articles: list[dict]) -> list[dict]:
                 if source:
                     source = source[:190]
 
+                generated_summary = extracted.get("summary") or _build_summary(extracted.get("text"), title)
+                summary_generated_by = extracted.get("summary_generated_by") or (
+                    "ai" if extracted.get("summary") else "extractive"
+                )
                 db_article = Article(
                     url=extracted["url"],
                     title=title,
                     content=extracted.get("text"),
-                    summary=_build_summary(extracted.get("text"), title),
+                    summary=generated_summary,
+                    summary_generated_by=summary_generated_by,
                     language="ru",
                     original_language=extracted.get("original_language") or "unknown",
                     authors=extracted.get("authors", []),
@@ -130,8 +164,20 @@ async def process_articles(articles: list[dict]) -> list[dict]:
                 logger.error(f"DB save error for {url}: {e}")
                 db.rollback()
 
+        _report(
+            progress_callback,
+            "saving",
+            60 + int((position / ready_total) * 8),
+            f"Сохранено новых статей: {len(processed)}",
+        )
+
     logger.info(f"Ingestion completed. Saved {len(processed)} new articles.")
     return processed
+
+
+def _report(callback: ProgressCallback | None, phase: str, progress: int, message: str) -> None:
+    if callback:
+        callback(phase, progress, message)
 
 
 def _fallback_from_feed(raw: dict, url: str) -> dict | None:

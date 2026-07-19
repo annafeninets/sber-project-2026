@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.core.models import RefreshToken, Topic, User, UserRead, UserTopic
 
@@ -45,6 +45,14 @@ class UserRepository(BaseRepository):
         token.revoked_at = datetime.now(UTC).replace(tzinfo=None)
         self.commit()
         return True
+
+    def revoke_all_refresh_tokens(self, user_id: int) -> None:
+        self.db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == user_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC).replace(tzinfo=None))
+        )
+        self.commit()
 
     def mark_read(self, user_id: int, article_id: int) -> None:
         if self.db.get(UserRead, {"user_id": user_id, "article_id": article_id}):

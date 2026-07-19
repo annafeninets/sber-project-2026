@@ -147,7 +147,10 @@ def _parse_translations(value: str, expected_count: int) -> dict[int, dict[str, 
             raise OpenCodeInvalidOutputError("translation item is not Russian")
         if row["id"] in translations:
             raise OpenCodeInvalidOutputError("translation response contains a duplicate id")
-        translations[row["id"]] = {"title": title, "text": text}
+        summary = " ".join(str(row.get("summary_ru") or "").split())
+        if not 40 <= len(summary) <= 700:
+            raise OpenCodeInvalidOutputError("translation item has an invalid Russian summary")
+        translations[row["id"]] = {"title": title, "text": text, "summary": summary}
 
     expected_ids = set(range(1, expected_count + 1))
     if set(translations) != expected_ids:
@@ -159,6 +162,8 @@ def _apply_translation(article: dict[str, Any], translation: dict[str, str]) -> 
     result = dict(article)
     result["title"] = translation["title"]
     result["text"] = translation["text"]
+    result["summary"] = translation["summary"]
+    result["summary_generated_by"] = "ai"
     result["language"] = "ru"
     result["original_language"] = article.get("original_language") or article.get("language") or "unknown"
     return result
@@ -172,7 +177,8 @@ def _translation_instructions() -> str:
 Требования:
 - сохрани все факты, имена, даты, числа и смысл исходника;
 - не добавляй факты, оценки, пояснения или выводы;
-- не сокращай и не суммаризируй текст;
+- не сокращай перевод текста;
+- отдельно напиши краткое содержание на 2–3 предложения, до 700 символов;
 - названия компаний, продуктов и моделей можно оставлять в оригинальном написании;
 - весь остальной текст должен быть естественным русским языком;
 - обработай каждый входной `id` ровно один раз;
@@ -180,5 +186,5 @@ def _translation_instructions() -> str:
 
 Верни только JSON строго такого вида:
 
-{"translations":[{"id":1,"title_ru":"Переведённый заголовок","text_ru":"Переведённый текст"}]}
+{"translations":[{"id":1,"title_ru":"Переведённый заголовок","text_ru":"Переведённый текст","summary_ru":"Краткое содержание на русском языке."}]}
 """

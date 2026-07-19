@@ -9,11 +9,13 @@
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 import numpy as np
 from pydantic import HttpUrl, ValidationError
 
+from app.article_summarization import summarize_articles_in_russian
 from app.config.logging import logger
 from app.core.schemas import StoryBase
 from app.discovery.clients.service import DiscoveryService
@@ -39,6 +41,7 @@ async def run_discovery_cycle(
     limit: int = 80,
     summarize: bool = True,
     max_stories_to_summarize: int = 5,
+    progress_callback: Callable[[str, int, str], None] | None = None,
 ) -> dict[str, Any]:
     """
     Один полный проход пайплайна. topic_id, если передан, привязывает найденные статьи к топику.
@@ -49,16 +52,22 @@ async def run_discovery_cycle(
     Саммаризируются самые крупные кластеры (больше статей = вероятнее реальное
     событие, а не случайный синглтон).
     """
+    _report(progress_callback, "discovering", 5, "Ищем свежие публикации в источниках")
     discovery = DiscoveryService()
     raw_articles = await discovery.discover(query=query, limit=limit)
     logger.info(
         f"Discovered {len(raw_articles)} raw articles" + (f" for query='{query}'" if query else " (background mode)")
     )
 
-    processed = await process_articles(raw_articles)
+    _report(progress_callback, "extracting", 15, f"Найдено публикаций: {len(raw_articles)}")
+    if progress_callback:
+        processed = await process_articles(raw_articles, progress_callback=progress_callback)
+    else:
+        processed = await process_articles(raw_articles)
 
     matched_article_ids: set[int] = {article["id"] for article in processed if article.get("id")}
     if topic_id:
+        _report(progress_callback, "matching", 69, "Привязываем новости к теме")
         with get_db() as db:
             article_repo = ArticleRepository(db)
             topic_repo = TopicRepository(db)
@@ -70,20 +79,37 @@ async def run_discovery_cycle(
             for article_id in matched_article_ids:
                 topic_repo.link_article(topic_id, article_id)
 
+    ai_summaries = 0
+    if topic_id:
+        _report(progress_callback, "summarizing_articles", 70, "Обновляем краткие содержания старых публикаций")
+        ai_summaries = await asyncio.to_thread(_backfill_ai_summaries, topic_id, 20)
+
+    _report(progress_callback, "indexing", 72, "Строим смысловой индекс")
     indexed_articles = await asyncio.to_thread(_index_articles, processed)
     indexed_ids = {article["id"] for article in indexed_articles if article.get("id")}
     await asyncio.to_thread(_repair_pending_embeddings, indexed_ids)
 
+    _report(progress_callback, "clustering", 84, "Объединяем похожие публикации в сюжеты")
     stories = story_builder.build_stories(indexed_articles) if indexed_articles else []
     saved_story_ids = _persist_stories(stories, topic_id=topic_id, topic_label=query)
+    _update_article_importance(saved_story_ids)
 
-    if summarize and saved_story_ids:
-        await asyncio.to_thread(_summarize_stories, saved_story_ids, max_stories_to_summarize)
+    story_ids_to_summarize = list(saved_story_ids)
+    if summarize and topic_id:
+        with get_db() as db:
+            pending_story_ids = [story.id for story in StoryRepository(db).list_without_summary(topic_id, limit=5)]
+        story_ids_to_summarize = list(dict.fromkeys([*saved_story_ids, *pending_story_ids]))
+
+    if summarize and story_ids_to_summarize:
+        _report(progress_callback, "summarizing_stories", 91, "AI-редактор готовит краткие итоги сюжетов")
+        await asyncio.to_thread(_summarize_stories, story_ids_to_summarize, max_stories_to_summarize)
 
     if topic_id:
         with get_db() as db:
             topic_repo = TopicRepository(db)
             topic_repo.mark_run(topic_id)
+
+    _report(progress_callback, "complete", 100, "Лента обновлена")
 
     return {
         "query": query,
@@ -93,9 +119,20 @@ async def run_discovery_cycle(
         "matched_articles": len(matched_article_ids),
         "indexed_articles": len(indexed_articles),
         "stories": len(stories),
+        "ai_summaries": ai_summaries,
         "saved_story_ids": saved_story_ids,
         "sample_titles": [a.get("title") for a in processed[:5]],
     }
+
+
+def _report(
+    callback: Callable[[str, int, str], None] | None,
+    phase: str,
+    progress: int,
+    message: str,
+) -> None:
+    if callback:
+        callback(phase, max(0, min(progress, 100)), message)
 
 
 def _index_articles(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -214,6 +251,48 @@ def _persist_stories(
     return saved_ids
 
 
+def _update_article_importance(story_ids: list[int]) -> None:
+    """Score editorial importance from independent coverage inside a story.
+
+    Date remains the primary feed sort key. This score only breaks ties in the
+    default feed and powers the explicit "important" sort mode.
+    """
+    if not story_ids:
+        return
+    with get_db() as db:
+        repository = StoryRepository(db)
+        for story_id in story_ids:
+            story = repository.get_by_id(story_id)
+            if not story or not story.articles:
+                continue
+            sources = {article.source.casefold() for article in story.articles if article.source}
+            coverage_score = min(len(story.articles), 8) * 0.06
+            source_score = min(len(sources), 6) * 0.10
+            importance = min(1.0, round(0.12 + coverage_score + source_score, 3))
+            for article in story.articles:
+                article.importance_score = max(article.importance_score or 0.0, importance)
+        db.commit()
+
+
+def _backfill_ai_summaries(topic_id: int, limit: int) -> int:
+    with get_db() as db:
+        articles = TopicRepository(db).list_articles_without_ai_summary(topic_id, limit=limit)
+        if not articles:
+            return 0
+        payload = [{"title": article.title, "text": article.content or article.title} for article in articles]
+        try:
+            summaries = summarize_articles_in_russian(payload)
+        except Exception as exc:
+            logger.warning(f"Could not backfill AI summaries for topic {topic_id}: {exc}")
+            return 0
+        for item in summaries:
+            article = articles[item["index"]]
+            article.summary = item["summary"]
+            article.summary_generated_by = "ai"
+        db.commit()
+        return len(summaries)
+
+
 def _to_http_url(value: str | None) -> HttpUrl | None:
     """Преобразует строку в HttpUrl или возвращает None."""
     if not value:
@@ -275,7 +354,7 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 5, max_articles_
             logger.info(f"Summarizing story {story.id} with {len(article_objects)} articles")
 
             try:
-                request = SummarizeNewsRequest(articles=article_objects, target_language="ru", top_k=5)
+                request = SummarizeNewsRequest(articles=article_objects, target_language="ru", top_k=1)
 
                 summary = run_opencode_news_summary(request)
 
@@ -308,7 +387,11 @@ async def run_search(query: str, limit: int = 50, owner_id: int | None = None) -
     return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit, summarize=False)
 
 
-async def run_topic(topic_id: int, limit: int = 80) -> dict[str, Any]:
+async def run_topic(
+    topic_id: int,
+    limit: int = 80,
+    progress_callback: Callable[[str, int, str], None] | None = None,
+) -> dict[str, Any]:
     """Прогон discovery по конкретному топику из базы (например, по кнопке 'обновить')."""
     with get_db() as db:
         topic_repo = TopicRepository(db)
@@ -317,7 +400,13 @@ async def run_topic(topic_id: int, limit: int = 80) -> dict[str, Any]:
             raise ValueError(f"Topic {topic_id} not found")
         query = topic.query
 
-    return await run_discovery_cycle(query=query, topic_id=topic_id, limit=limit, summarize=False)
+    return await run_discovery_cycle(
+        query=query,
+        topic_id=topic_id,
+        limit=limit,
+        summarize=True,
+        progress_callback=progress_callback,
+    )
 
 
 async def run_all_active_topics(limit_per_topic: int = 50) -> dict[str, Any]:

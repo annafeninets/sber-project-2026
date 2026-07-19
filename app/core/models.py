@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -19,10 +19,12 @@ class Article(Base):
     language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     original_language: Mapped[str | None] = mapped_column(String(10), nullable=True)
     authors: Mapped[list | None] = mapped_column(JSON, nullable=True)
-    published_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    published_date: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, index=True)
     source: Mapped[str | None] = mapped_column(String(200), nullable=True)
     hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True)
     embedding_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    importance_score: Mapped[float] = mapped_column(Float, default=0.0, index=True)
+    summary_generated_by: Mapped[str] = mapped_column(String(20), default="extractive")
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -49,8 +51,8 @@ class Story(Base):
 
 class StoryArticle(Base):
     __tablename__ = "story_articles"
-    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id"), primary_key=True)
-    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), primary_key=True)
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id", ondelete="CASCADE"), primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True)
 
 
 class Topic(Base):
@@ -75,8 +77,8 @@ class Topic(Base):
 
 class TopicArticle(Base):
     __tablename__ = "topic_articles"
-    topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id"), primary_key=True)
-    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id"), primary_key=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id", ondelete="CASCADE"), primary_key=True)
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True)
     matched_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
@@ -99,8 +101,8 @@ class User(Base):
 
 class UserTopic(Base):
     __tablename__ = "user_topics"
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
-    topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id"), primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id", ondelete="CASCADE"), primary_key=True)
     subscribed_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

@@ -2,9 +2,9 @@ from collections.abc import Sequence
 from datetime import datetime, timedelta
 
 import numpy as np
-from sqlalchemy import select
+from sqlalchemy import or_, select
 
-from app.core.models import Story, StoryArticle
+from app.core.models import Story, StoryArticle, Topic
 from app.core.schemas import StoryBase
 
 from .base import BaseRepository
@@ -34,6 +34,37 @@ class StoryRepository(BaseRepository):
 
     def list_recent(self, limit: int = 20) -> Sequence[Story]:
         stmt = select(Story).order_by(Story.created_at.desc()).limit(limit)
+        return self.db.execute(stmt).scalars().all()
+
+    def list_visible(self, user_id: int, topic_id: int | None = None, limit: int = 100) -> Sequence[Story]:
+        stmt = (
+            select(Story)
+            .outerjoin(Topic, Topic.id == Story.topic_id)
+            .where(or_(Story.topic_id.is_(None), Topic.is_system.is_(True), Topic.owner_id == user_id))
+        )
+        if topic_id is not None:
+            stmt = stmt.where(Story.topic_id == topic_id)
+        stmt = stmt.order_by(Story.updated_at.desc(), Story.created_at.desc()).limit(limit)
+        return self.db.execute(stmt).scalars().unique().all()
+
+    def get_visible_by_id(self, story_id: int, user_id: int) -> Story | None:
+        stmt = (
+            select(Story)
+            .outerjoin(Topic, Topic.id == Story.topic_id)
+            .where(
+                Story.id == story_id,
+                or_(Story.topic_id.is_(None), Topic.is_system.is_(True), Topic.owner_id == user_id),
+            )
+        )
+        return self.db.execute(stmt).scalar_one_or_none()
+
+    def list_without_summary(self, topic_id: int, limit: int = 5) -> Sequence[Story]:
+        stmt = (
+            select(Story)
+            .where(Story.topic_id == topic_id, Story.summary.is_(None))
+            .order_by(Story.updated_at.desc())
+            .limit(limit)
+        )
         return self.db.execute(stmt).scalars().all()
 
     def find_similar(

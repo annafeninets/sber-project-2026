@@ -8,7 +8,7 @@ from app.opencode_runner import OpenCodeInvalidOutputError
 
 def test_translate_articles_returns_russian_text_and_preserves_source_language(monkeypatch, tmp_path) -> None:
     output = """{"translations":[
-      {"id":1,"title_ru":"Новый научный результат","text_ru":"Исследователи сообщили о новом результате. Работа продолжается."}
+      {"id":1,"title_ru":"Новый научный результат","text_ru":"Исследователи сообщили о новом результате. Работа продолжается.","summary_ru":"Исследователи представили новый научный результат. Работа над исследованием продолжается."}
     ]}"""
     monkeypatch.setattr(translation, "PROJECT_TMP_DIR", tmp_path)
     monkeypatch.setattr(
@@ -33,6 +33,7 @@ def test_translate_articles_returns_russian_text_and_preserves_source_language(m
     assert result[0]["original_language"] == "en"
     assert result[0]["title"] == "Новый научный результат"
     assert result[0]["text"].endswith("Работа продолжается.")
+    assert result[0]["summary_generated_by"] == "ai"
 
 
 def test_translation_rejects_conversational_response() -> None:

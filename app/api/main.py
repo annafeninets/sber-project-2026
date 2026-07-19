@@ -21,7 +21,9 @@ from app.core.schemas import (
     LoginRequest,
     NewsItemResponse,
     PaginatedNewsResponse,
+    PasswordChangeRequest,
     ReadStateResponse,
+    RegistrationResponse,
     TopicApiResponse,
     UserApiResponse,
     UserCreate,
@@ -144,13 +146,15 @@ def _issue_session(response: Response, user: User, repo: UserRepository) -> Acce
     return AccessTokenResponse(access_token=access_token, expires_in=expires_in)
 
 
-@app.post("/auth/register", status_code=status.HTTP_201_CREATED, response_model=UserApiResponse)
-def register(payload: UserCreate, db=Depends(get_db)) -> dict:
+@app.post("/auth/register", status_code=status.HTTP_201_CREATED, response_model=RegistrationResponse)
+def register(payload: UserCreate, response: Response, db=Depends(get_db)) -> RegistrationResponse:
     repo = UserRepository(db)
     email = normalize_email(payload.email)
     existing = repo.get_by_email(email)
     if existing and existing.password_hash.startswith("!legacy-account-reset-required"):
-        return _user_payload(repo.set_password(existing, hash_password(payload.password)))
+        user = repo.set_password(existing, hash_password(payload.password))
+        session = _issue_session(response, user, repo)
+        return RegistrationResponse(user=_user_payload(user), **session.model_dump())
     if existing:
         raise HTTPException(status_code=409, detail="Email is already registered")
     try:
@@ -158,7 +162,8 @@ def register(payload: UserCreate, db=Depends(get_db)) -> dict:
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Email is already registered") from exc
-    return _user_payload(user)
+    session = _issue_session(response, user, repo)
+    return RegistrationResponse(user=_user_payload(user), **session.model_dump())
 
 
 @app.post("/auth/login", response_model=AccessTokenResponse)
@@ -166,7 +171,9 @@ def login(payload: LoginRequest, response: Response, db=Depends(get_db)) -> Acce
     repo = UserRepository(db)
     user = repo.get_by_email(normalize_email(payload.email))
     if not user or not verify_password(payload.password, user.password_hash):
+        logger.warning(f"Rejected login for email={normalize_email(payload.email)}")
         raise HTTPException(status_code=401, detail="Invalid email or password")
+    logger.info(f"Successful login for user_id={user.id}")
     return _issue_session(response, user, repo)
 
 
@@ -203,6 +210,18 @@ def current_user(user: User = Depends(get_current_user)) -> dict:
     return _user_payload(user)
 
 
+@app.put("/auth/password", status_code=status.HTTP_204_NO_CONTENT)
+def change_password(
+    payload: PasswordChangeRequest,
+    user: User = Depends(get_current_user),
+    db=Depends(get_db),
+) -> Response:
+    repository = UserRepository(db)
+    repository.set_password(user, hash_password(payload.new_password))
+    repository.revoke_all_refresh_tokens(user.id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
 @app.get("/articles")
 async def get_articles(
     limit: int = 50,
@@ -223,37 +242,88 @@ async def get_article(article_id: int, _user: User = Depends(get_current_user), 
 
 
 @app.get("/stories")
-async def get_stories(limit: int = 20, _user: User = Depends(get_current_user), db=Depends(get_db)):
-    stories = StoryRepository(db).list_recent(limit=min(max(limit, 1), 100))
+async def get_stories(
+    limit: int = 20,
+    topic: int | None = None,
+    user: User = Depends(get_current_user),
+    db=Depends(get_db),
+):
+    if topic is not None:
+        _get_visible_topic(topic, user, TopicRepository(db))
+    stories = StoryRepository(db).list_visible(user.id, topic_id=topic, limit=min(max(limit, 1), 100))
     result = []
     for story in stories:
         russian_articles = [article for article in story.articles if article.language == "ru"]
         if not russian_articles:
             continue
+        published_at = max(
+            (article.published_date or article.created_at for article in russian_articles), default=story.updated_at
+        )
+        sources = {article.source for article in russian_articles if article.source}
         result.append(
             {
-                "id": story.id,
+                "id": str(story.id),
                 "title": story.title,
                 "summary": story.summary,
                 "topic": story.topic,
-                "cluster_id": story.cluster_id,
-                "created_at": story.created_at,
-                "updated_at": story.updated_at,
-                "size": len(russian_articles),
+                "topicId": str(story.topic_id) if story.topic_id else None,
+                "publishedAt": published_at,
+                "updatedAt": story.updated_at,
+                "articleCount": len(russian_articles),
+                "sourceCount": len(sources),
+                "importanceScore": max((article.importance_score or 0.0 for article in russian_articles), default=0.0),
+                "summaryReady": bool(story.summary),
                 "articles": [
                     {
-                        "id": article.id,
+                        "id": str(article.id),
                         "title": article.title,
                         "url": article.url,
                         "source": article.source,
-                        "language": article.language,
-                        "original_language": article.original_language,
+                        "publishedAt": article.published_date or article.created_at,
                     }
                     for article in russian_articles
                 ],
             }
         )
-    return {"total_stories": len(result), "stories": result}
+    result.sort(key=lambda item: (item["publishedAt"], item["importanceScore"]), reverse=True)
+    return {"total": len(result), "items": result}
+
+
+@app.get("/stories/{story_id}")
+async def get_story(story_id: int, user: User = Depends(get_current_user), db=Depends(get_db)):
+    story = StoryRepository(db).get_visible_by_id(story_id, user.id)
+    if not story:
+        raise HTTPException(status_code=404, detail="Story not found")
+    russian_articles = [article for article in story.articles if article.language == "ru"]
+    if not russian_articles:
+        raise HTTPException(status_code=404, detail="Story not found")
+    topic = TopicRepository(db).get_by_id(story.topic_id) if story.topic_id else None
+    read_ids = UserRepository(db).read_article_ids(user.id, [article.id for article in russian_articles])
+    published_at = max(
+        (article.published_date or article.created_at for article in russian_articles), default=story.updated_at
+    )
+    sources = {article.source for article in russian_articles if article.source}
+    return {
+        "id": str(story.id),
+        "title": story.title,
+        "summary": story.summary,
+        "summaryReady": bool(story.summary),
+        "topicId": str(story.topic_id) if story.topic_id else None,
+        "topic": {"id": str(topic.id), "name": topic.label or topic.query, "slug": str(topic.id)} if topic else None,
+        "publishedAt": published_at,
+        "articleCount": len(russian_articles),
+        "sourceCount": len(sources),
+        "importanceScore": max((article.importance_score or 0.0 for article in russian_articles), default=0.0),
+        "articles": [
+            _article_payload(article, topic, article.id in read_ids)
+            for article in sorted(
+                russian_articles,
+                key=lambda item: (item.published_date or item.created_at, item.importance_score or 0.0),
+                reverse=True,
+            )
+            if topic
+        ],
+    }
 
 
 @app.get("/search")
@@ -424,6 +494,13 @@ def job_status(task_id: str, _user: User = Depends(get_current_user)) -> dict:
     return get_job_status(task_id)
 
 
+@app.get("/topics/{topic_id}/sources")
+def topic_sources(topic_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    repository = TopicRepository(db)
+    _get_visible_topic(topic_id, user, repository)
+    return {"items": repository.list_sources(topic_id)}
+
+
 def _article_payload(article, topic: Topic, read: bool, include_body: bool = False) -> dict:
     content = article.content or article.summary or article.title
     paragraphs = [line.strip() for line in content.splitlines() if line.strip()]
@@ -438,6 +515,12 @@ def _article_payload(article, topic: Topic, read: bool, include_body: bool = Fal
         "publishedAt": article.published_date or article.created_at,
         "source": article.source,
         "read": read,
+        "importanceScore": round(getattr(article, "importance_score", 0.0) or 0.0, 3),
+        "summaryGeneratedBy": getattr(article, "summary_generated_by", None) or "extractive",
+        "originalLanguage": getattr(article, "original_language", None),
+        "translated": bool(
+            getattr(article, "original_language", None) and getattr(article, "original_language", None) != "ru"
+        ),
     }
     if include_body:
         payload["body"] = paragraphs or [article.title]
@@ -449,12 +532,28 @@ def list_news(
     topic_id: int = Query(alias="topic"),
     page: int = Query(default=1, ge=1),
     page_size: int = Query(default=20, alias="pageSize", ge=1, le=50),
+    query: str | None = Query(default=None, alias="q", max_length=200),
+    source: str | None = Query(default=None, max_length=200),
+    published_from: datetime | None = Query(default=None, alias="dateFrom"),
+    published_to: datetime | None = Query(default=None, alias="dateTo"),
+    sort: str = Query(default="newest", pattern="^(newest|important)$"),
+    important_only: bool = Query(default=False, alias="importantOnly"),
     user: User = Depends(get_current_user),
     db=Depends(get_db),
 ) -> dict:
     topic_repo = TopicRepository(db)
     topic = _get_visible_topic(topic_id, user, topic_repo)
-    articles, total = topic_repo.get_articles_page(topic_id, offset=(page - 1) * page_size, limit=page_size)
+    articles, total = topic_repo.get_articles_page(
+        topic_id,
+        offset=(page - 1) * page_size,
+        limit=page_size,
+        query=query,
+        source=source,
+        published_from=published_from,
+        published_to=published_to,
+        sort=sort,
+        important_only=important_only,
+    )
     user_repo = UserRepository(db)
     read_ids = user_repo.read_article_ids(user.id, [article.id for article in articles])
     return {

@@ -94,6 +94,14 @@ class AccessTokenResponse(BaseModel):
     expires_in: int = Field(serialization_alias="expiresIn")
 
 
+class RegistrationResponse(AccessTokenResponse):
+    user: UserApiResponse
+
+
+class PasswordChangeRequest(BaseModel):
+    new_password: str = Field(alias="newPassword", min_length=8, max_length=128)
+
+
 class TopicApiResponse(BaseModel):
     id: str
     name: str
@@ -122,6 +130,10 @@ class NewsItemResponse(BaseModel):
     published_at: datetime = Field(alias="publishedAt")
     source: str | None = None
     read: bool
+    importance_score: float = Field(default=0.0, alias="importanceScore")
+    summary_generated_by: str = Field(default="extractive", alias="summaryGeneratedBy")
+    original_language: str | None = Field(default=None, alias="originalLanguage")
+    translated: bool = False
 
 
 class PaginatedNewsResponse(BaseModel):

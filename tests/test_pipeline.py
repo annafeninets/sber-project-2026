@@ -77,6 +77,8 @@ async def test_ingestion_translates_foreign_article_before_saving(monkeypatch) -
                 **articles[0],
                 "title": "Переведённый заголовок",
                 "text": "Первое полное предложение. Второе полное предложение.",
+                "summary": "ИИ подготовил краткое содержание переведённой статьи для карточки.",
+                "summary_generated_by": "ai",
                 "language": "ru",
             }
         ]
@@ -105,7 +107,8 @@ async def test_ingestion_translates_foreign_article_before_saving(monkeypatch) -
     assert result[0]["id"] == 42
     assert saved[0].language == "ru"
     assert saved[0].original_language == "fr"
-    assert saved[0].summary == "Первое полное предложение. Второе полное предложение."
+    assert saved[0].summary == "ИИ подготовил краткое содержание переведённой статьи для карточки."
+    assert saved[0].summary_generated_by == "ai"
     assert cached_urls == ["https://example.fr/news"]
 
 
@@ -157,6 +160,7 @@ async def test_discovery_links_new_and_existing_articles_before_indexing(monkeyp
     monkeypatch.setattr(pipeline, "_repair_pending_embeddings", lambda ids: None)
     monkeypatch.setattr(pipeline.story_builder, "build_stories", lambda articles: [])
     monkeypatch.setattr(pipeline, "_persist_stories", lambda stories, topic_id=None, topic_label=None: [])
+    monkeypatch.setattr(pipeline, "_backfill_ai_summaries", lambda topic_id, limit: 0)
 
     result = await pipeline.run_discovery_cycle(query="demo", topic_id=7, summarize=False)
 

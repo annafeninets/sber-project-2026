@@ -34,8 +34,16 @@ celery_app.conf.update(
 @celery_app.task(bind=True, name="news.run_topic")
 def run_topic_task(self, topic_id: int, limit: int = 20) -> dict:
     task_id = self.request.id
+
+    def report(phase: str, progress: int, message: str) -> None:
+        self.update_state(
+            state="PROGRESS",
+            meta={"phase": phase, "progress": progress, "message": message},
+        )
+
     try:
-        return asyncio.run(run_topic(topic_id=topic_id, limit=limit))
+        report("starting", 1, "Задача принята worker")
+        return asyncio.run(run_topic(topic_id=topic_id, limit=limit, progress_callback=report))
     finally:
         redis_client.release_topic_job(topic_id, task_id)
 

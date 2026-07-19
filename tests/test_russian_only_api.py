@@ -31,6 +31,9 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         source="Example",
         language="ru",
         original_language="en",
+        published_date=None,
+        created_at=None,
+        importance_score=0.5,
     )
     foreign = SimpleNamespace(
         id=2,
@@ -39,12 +42,16 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         source="Example",
         language="en",
         original_language="en",
+        published_date=None,
+        created_at=None,
+        importance_score=0.2,
     )
     story = SimpleNamespace(
         id=10,
         title="История",
         summary="Описание.",
         topic="Тема",
+        topic_id=7,
         cluster_id="cluster",
         created_at=None,
         updated_at=None,
@@ -52,16 +59,16 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
     )
 
     class Repository:
-        def list_recent(self, limit):
+        def list_visible(self, user_id, topic_id, limit):
             return [story]
 
     monkeypatch.setattr(main, "StoryRepository", lambda db: Repository())
 
-    response = await main.get_stories(db=object())
+    response = await main.get_stories(user=SimpleNamespace(id=1), db=object())
 
-    assert response["total_stories"] == 1
-    assert response["stories"][0]["size"] == 1
-    assert response["stories"][0]["articles"][0]["id"] == russian.id
+    assert response["total"] == 1
+    assert response["items"][0]["articleCount"] == 1
+    assert response["items"][0]["articles"][0]["id"] == str(russian.id)
 
 
 def test_custom_topic_is_owned_by_current_user(monkeypatch) -> None:

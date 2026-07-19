@@ -172,12 +172,20 @@ def _run_opencode_go(temp_dir: Path, prompt: str) -> subprocess.CompletedProcess
     model = settings.OPENCODE_MODEL.removeprefix("opencode-go/")
     api_key = _load_opencode_go_key()
     context_parts = [prompt]
-    for filename in ("TASK.md", "input_news.json", "TRANSLATE.md", "translation_input.json"):
+    for filename in (
+        "TASK.md",
+        "input_news.json",
+        "TRANSLATE.md",
+        "translation_input.json",
+        "SUMMARY.md",
+        "summary_input.json",
+    ):
         path = temp_dir / filename
         if path.is_file():
             context_parts.append(f"\n--- {filename} ---\n{path.read_text(encoding='utf-8')}")
 
-    max_tokens = 6000 if (temp_dir / "translation_input.json").is_file() else 12000
+    is_structured_batch = (temp_dir / "translation_input.json").is_file() or (temp_dir / "summary_input.json").is_file()
+    max_tokens = 6000 if is_structured_batch else 12000
     body = json.dumps(
         {
             "model": model,
