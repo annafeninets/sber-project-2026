@@ -151,10 +151,6 @@ def register(payload: UserCreate, response: Response, db=Depends(get_db)) -> Reg
     repo = UserRepository(db)
     email = normalize_email(payload.email)
     existing = repo.get_by_email(email)
-    if existing and existing.password_hash.startswith("!legacy-account-reset-required"):
-        user = repo.set_password(existing, hash_password(payload.password))
-        session = _issue_session(response, user, repo)
-        return RegistrationResponse(user=_user_payload(user), **session.model_dump())
     if existing:
         raise HTTPException(status_code=409, detail="Email is already registered")
     try:
