@@ -151,7 +151,8 @@ async def test_ingestion_translates_foreign_article_before_saving(monkeypatch) -
         lambda page_html, url: {
             "url": url,
             "title": "Titre français",
-            "text": "Texte français complet.",
+            "text": "Texte français complet et suffisamment détaillé pour représenter un article réel, "
+            "et non un simple extrait tronqué ou une page d'erreur vide, avec plusieurs phrases.",
             "source": "Exemple",
             "authors": [],
         },
