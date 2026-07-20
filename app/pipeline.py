@@ -19,6 +19,7 @@ from pydantic import HttpUrl, ValidationError
 from app.article_summarization import summarize_articles_in_russian
 from app.config.logging import logger
 from app.config.settings import settings
+from app.core.enums import GENERIC_SEARCH_SOURCE_TYPES
 from app.core.schemas import StoryBase
 from app.discovery.clients.service import DiscoveryService
 from app.ingestion.pipeline import process_articles
@@ -311,6 +312,10 @@ def _update_article_importance(story_ids: list[int]) -> None:
             coverage_score = min(len(story.articles), 8) * 0.06
             source_score = min(len(sources), 6) * 0.10
             importance = min(1.0, round(0.12 + coverage_score + source_score, 3))
+            known_source_types = [a.source_type for a in story.articles if a.source_type]
+            if known_source_types and all(st in GENERIC_SEARCH_SOURCE_TYPES for st in known_source_types):
+                importance = min(importance, 0.35)
+
             for article in story.articles:
                 article.importance_score = max(article.importance_score or 0.0, importance)
         db.commit()

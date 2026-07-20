@@ -160,7 +160,7 @@ class TopicRepository(BaseRepository):
             .distinct()
             .order_by(Article.source.asc())
         )
-        return list(self.db.execute(stmt).scalars().all())
+        return [source for source in self.db.execute(stmt).scalars().all() if source is not None]
 
     def list_articles_without_ai_summary(self, topic_id: int, limit: int = 20) -> list[Article]:
         stmt = (
