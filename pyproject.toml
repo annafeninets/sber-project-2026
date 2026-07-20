@@ -23,8 +23,6 @@ dependencies = [
     "torch==2.0.0",
     "numpy>=2.2.0,<3.0.0",
     "scikit-learn>=1.7.0,<2.0.0",
-    # sentence-transformers==2.2.2 needs these two pinned - newer transformers/
-    # huggingface-hub releases dropped APIs it relies on.
     "transformers==4.30.0",
     "huggingface-hub==0.19.4",
 
@@ -43,14 +41,7 @@ dependencies = [
     "python-multipart>=0.0.32,<0.0.33",
     "apscheduler>=3.11.3,<4.0.0",
     "python-dotenv>=1.2.2,<2.0.0",
-
-    # Полноценная пользовательская аутентификация (JWT access/refresh +
-    # bcrypt-хэш пароля). PyJWT, а не пакет "jwt" (заброшен с 2015 года,
-    # несовместимый API - "import jwt" в app/core/security.py ожидает
-    # jwt.encode/jwt.decode/jwt.ExpiredSignatureError в стиле PyJWT).
     "PyJWT>=2.7.0,<3.0.0",
-    "passlib>=1.7.4,<2.0.0",
-    "bcrypt>=4.0.1,<5.0.0",
 ]
 [dependency-groups]
 dev = [
