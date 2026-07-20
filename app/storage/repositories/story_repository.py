@@ -32,9 +32,38 @@ class StoryRepository(BaseRepository):
         self.db.add(association)
         self.commit()
 
+    def has_article(self, story_id: int, article_id: int) -> bool:
+        return self.db.get(StoryArticle, {"story_id": story_id, "article_id": article_id}) is not None
+
     def list_recent(self, limit: int = 20) -> Sequence[Story]:
         stmt = select(Story).order_by(Story.created_at.desc()).limit(limit)
         return self.db.execute(stmt).scalars().all()
+
+    def list_recent_with_centroid(
+        self,
+        updated_after: datetime,
+        topic_id: int | None = None,
+    ) -> Sequence[Story]:
+        stmt = select(Story).where(
+            Story.centroid_embedding.is_not(None),
+            Story.updated_at >= updated_after,
+        )
+        if topic_id is not None:
+            stmt = stmt.where(Story.topic_id == topic_id)
+        return self.db.execute(stmt).scalars().all()
+
+    def set_centroid(self, story: Story, centroid: list[float] | None, article_count: int) -> None:
+        story.centroid_embedding = centroid
+        story.centroid = centroid
+        story.article_count = article_count
+        self.commit()
+
+    def update_centroid(self, story: Story, centroid: list[float], article_count: int) -> None:
+        story.centroid_embedding = centroid
+        story.centroid = centroid
+        story.article_count = article_count
+        story.updated_at = datetime.utcnow()
+        self.commit()
 
     def list_visible(self, user_id: int, topic_id: int | None = None, limit: int = 100) -> Sequence[Story]:
         stmt = (
@@ -110,6 +139,8 @@ class StoryRepository(BaseRepository):
             story.centroid = centroid
         story.title = title or story.title
         story.summary = None
+        story.centroid_embedding = story.centroid
+        story.article_count = total
         story.updated_at = datetime.utcnow()
         self.commit()
         return story

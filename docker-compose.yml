@@ -5,10 +5,8 @@ x-app-environment: &app-environment
   DEBUG: ${DEBUG:-false}
   API_KEY: ${API_KEY:?Set API_KEY in .env}
   JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
-  ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-20}
-  REFRESH_TOKEN_EXPIRE_DAYS: ${REFRESH_TOKEN_EXPIRE_DAYS:-30}
-  COOKIE_SECURE: ${COOKIE_SECURE:-true}
-  COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+  JWT_SECRET_KEY: ${JWT_SECRET:?Set JWT_SECRET in .env}
+  COOKIE_SECURE: ${COOKIE_SECURE:-false}
   CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
   POSTGRES_HOST: postgres
   POSTGRES_PORT: 5432
@@ -29,8 +27,13 @@ x-app-environment: &app-environment
   CURRENTS_API_KEY: ${CURRENTS_API_KEY:-}
   MEDIACLOUD_API_KEY: ${MEDIACLOUD_API_KEY:-}
   MEDIACLOUD_COLLECTION_IDS: ${MEDIACLOUD_COLLECTION_IDS:-}
-  MINIFLUX_BASE_URL: ${MINIFLUX_BASE_URL:-}
+  MINIFLUX_BASE_URL: ${MINIFLUX_BASE_URL:-http://miniflux:8080}
   MINIFLUX_API_KEY: ${MINIFLUX_API_KEY:-}
+  ENABLE_SCHEDULER: ${ENABLE_SCHEDULER:-false}
+  DISCOVERY_SCHEDULE_HOURS: ${DISCOVERY_SCHEDULE_HOURS:-6}
+  STORY_MATCH_ENABLED: ${STORY_MATCH_ENABLED:-true}
+  STORY_MATCH_SIMILARITY_THRESHOLD: ${STORY_MATCH_SIMILARITY_THRESHOLD:-0.72}
+  STORY_MATCH_LOOKBACK_DAYS: ${STORY_MATCH_LOOKBACK_DAYS:-14}
 
 x-app-base: &app-base
   build:
@@ -44,6 +47,8 @@ services:
   postgres:
     image: postgres:16-alpine
     restart: unless-stopped
+    ports:
+      - "${SERVICE_BIND_ADDRESS:-127.0.0.1}:5432:5432"
     environment:
       POSTGRES_DB: ai_news
       POSTGRES_USER: ai_news
@@ -60,6 +65,8 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
+    ports:
+      - "${SERVICE_BIND_ADDRESS:-127.0.0.1}:6379:6379"
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis_data:/data
@@ -73,6 +80,9 @@ services:
   qdrant:
     image: qdrant/qdrant:v1.18.2
     restart: unless-stopped
+    ports:
+      - "${SERVICE_BIND_ADDRESS:-127.0.0.1}:6333:6333"
+      - "${SERVICE_BIND_ADDRESS:-127.0.0.1}:6334:6334"
     volumes:
       - qdrant_data:/qdrant/storage
     healthcheck:
@@ -81,7 +91,37 @@ services:
       timeout: 3s
       retries: 20
     networks: [backend]
+  miniflux-db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: miniflux
+      POSTGRES_USER: miniflux
+      POSTGRES_PASSWORD: ${MINIFLUX_DB_PASSWORD:?Set MINIFLUX_DB_PASSWORD in .env}
+    volumes:
+      - miniflux_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U miniflux -d miniflux"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [backend]
 
+  miniflux:
+    image: miniflux/miniflux:latest
+    ports:
+      - "${SERVICE_BIND_ADDRESS:-127.0.0.1}:${MINIFLUX_PORT:-8002}:8080"
+    depends_on:
+      miniflux-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://miniflux:${MINIFLUX_DB_PASSWORD}@miniflux-db:5432/miniflux?sslmode=disable
+      RUN_MIGRATIONS: "1"
+      CREATE_ADMIN: "1"
+      ADMIN_USERNAME: ${MINIFLUX_ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${MINIFLUX_ADMIN_PASSWORD:?Set MINIFLUX_ADMIN_PASSWORD in .env}
+    restart: unless-stopped
+    networks: [backend]
   api:
     <<: *app-base
     restart: unless-stopped
@@ -133,7 +173,7 @@ services:
 
   frontend:
     build:
-      context: ${FRONTEND_CONTEXT:-../ai-news-aggregator-frontend}
+      context: ${FRONTEND_CONTEXT:-./app/frontend}
     image: ai-news-aggregator-frontend:${FRONTEND_IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
@@ -162,3 +202,4 @@ volumes:
   qdrant_data:
   huggingface_cache:
   opencode_data:
+  miniflux_postgres_data:

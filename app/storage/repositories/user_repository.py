@@ -16,8 +16,20 @@ class UserRepository(BaseRepository):
         stmt = select(User).where(User.email == email)
         return self.db.execute(stmt).scalar_one_or_none()
 
-    def create(self, email: str, password_hash: str) -> User:
-        user = User(email=email.strip().lower(), password_hash=password_hash)
+    def create(
+        self,
+        email: str,
+        password_hash: str | None = None,
+        hashed_password: str | None = None,
+    ) -> User:
+        encoded_password = hashed_password or password_hash
+        if not encoded_password:
+            raise ValueError("A password hash is required")
+        user = User(
+            email=email.strip().lower(),
+            password_hash=encoded_password,
+            hashed_password=encoded_password,
+        )
         self.db.add(user)
         self.commit()
         self.db.refresh(user)
@@ -25,6 +37,7 @@ class UserRepository(BaseRepository):
 
     def set_password(self, user: User, password_hash: str) -> User:
         user.password_hash = password_hash
+        user.hashed_password = password_hash
         self.commit()
         self.db.refresh(user)
         return user
@@ -36,7 +49,8 @@ class UserRepository(BaseRepository):
         return token
 
     def get_refresh_token(self, token_hash: str) -> RefreshToken | None:
-        return self.db.get(RefreshToken, token_hash)
+        stmt = select(RefreshToken).where(RefreshToken.token_hash == token_hash)
+        return self.db.execute(stmt).scalar_one_or_none()
 
     def revoke_refresh_token(self, token_hash: str) -> bool:
         token = self.get_refresh_token(token_hash)

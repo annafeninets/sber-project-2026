@@ -46,12 +46,16 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     API_KEY: str | None = None
     JWT_SECRET: str = "development-only-change-me-at-least-32-bytes"
+    # AI-5 uses this name. Keep both names during the transition so old
+    # deployments and the new auth module sign tokens with the same secret.
+    JWT_SECRET_KEY: str = "development-only-change-me-at-least-32-bytes"
     JWT_ALGORITHM: str = "HS256"
     JWT_ISSUER: str = "ai-news-aggregator"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=20, ge=5, le=1440)
     REFRESH_TOKEN_EXPIRE_DAYS: int = Field(default=30, ge=1, le=365)
     COOKIE_SECURE: bool = False
     COOKIE_DOMAIN: str | None = None
+    REFRESH_COOKIE_NAME: str = "refresh"
     CORS_ORIGINS: str = "http://localhost:3000,http://localhost:8501"
     LOG_FILE: str | None = None
 
@@ -61,9 +65,19 @@ class Settings(BaseSettings):
     CELERY_BROKER_URL: str | None = None
     CELERY_RESULT_BACKEND: str | None = None
     TOPIC_JOB_LOCK_SECONDS: int = Field(default=1800, ge=60, le=86400)
+    ENABLE_SCHEDULER: bool = False
+    DISCOVERY_SCHEDULE_HOURS: int = Field(default=6, ge=1, le=168)
+    STORY_MATCH_ENABLED: bool = True
+    STORY_MATCH_SIMILARITY_THRESHOLD: float = Field(default=0.72, ge=0.0, le=1.0)
+    STORY_MATCH_LOOKBACK_DAYS: int = Field(default=14, ge=1, le=365)
 
     @model_validator(mode="after")
     def validate_production_secrets(self):
+        default_jwt_secret = "development-only-change-me-at-least-32-bytes"
+        if self.JWT_SECRET == default_jwt_secret and self.JWT_SECRET_KEY != default_jwt_secret:
+            self.JWT_SECRET = self.JWT_SECRET_KEY
+        elif self.JWT_SECRET_KEY == default_jwt_secret:
+            self.JWT_SECRET_KEY = self.JWT_SECRET
         if self.APP_ENV == "production":
             if (
                 self.JWT_SECRET == "development-only-change-me-at-least-32-bytes"

@@ -1,8 +1,9 @@
 import hmac
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 
 import uvicorn
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
@@ -36,6 +37,7 @@ from app.opencode_runner import (
 )
 from app.pipeline import run_search
 from app.processing.embeddings import embedding_model
+from app.scheduler import start_scheduler, stop_scheduler
 from app.schemas import SummarizeNewsRequest
 from app.security import (
     create_access_token,
@@ -52,13 +54,25 @@ from app.storage.repositories.article_repository import ArticleRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
 from app.storage.repositories.user_repository import UserRepository
+from app.tasks import task_store
 from app.topic_jobs import enqueue_topic, get_job_status
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    start_scheduler()
+    try:
+        yield
+    finally:
+        stop_scheduler()
+
 
 app = FastAPI(
     title="AI News Aggregator API",
     version="1.0.0",
     docs_url=None if settings.APP_ENV == "production" else "/docs",
     redoc_url=None if settings.APP_ENV == "production" else "/redoc",
+    lifespan=lifespan,
 )
 
 app.add_middleware(
@@ -196,6 +210,18 @@ def logout(request: Request, response: Response, db=Depends(get_db)) -> Response
     raw_token = request.cookies.get("refresh")
     if raw_token:
         UserRepository(db).revoke_refresh_token(hash_refresh_token(raw_token))
+    _clear_refresh_cookie(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
+
+
+@app.post("/auth/logout-all", status_code=status.HTTP_204_NO_CONTENT)
+def logout_all_sessions(
+    response: Response,
+    user: User = Depends(get_current_user),
+    db=Depends(get_db),
+) -> Response:
+    UserRepository(db).revoke_all_refresh_tokens(user.id)
     _clear_refresh_cookie(response)
     response.status_code = status.HTTP_204_NO_CONTENT
     return response
@@ -418,9 +444,44 @@ def _get_visible_topic(topic_id: int, user: User, repo: TopicRepository) -> Topi
     return topic
 
 
-@app.post("/discovery/search")
-async def discovery_search(payload: SearchRequest, _user: User = Depends(get_current_user)):
-    return await run_search(query=payload.query, limit=payload.limit, owner_id=_user.id)
+@app.post("/discovery/search", status_code=status.HTTP_202_ACCEPTED)
+async def discovery_search(
+    payload: SearchRequest,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(get_current_user),
+) -> dict[str, str]:
+    task_id = task_store.create()
+    background_tasks.add_task(
+        _run_discovery_search_task,
+        task_id,
+        payload.query,
+        payload.limit,
+        user.id,
+    )
+    return {"taskId": task_id, "status": "pending"}
+
+
+async def _run_discovery_search_task(
+    task_id: str,
+    query: str,
+    limit: int,
+    owner_id: int,
+) -> None:
+    task_store.set_running(task_id)
+    try:
+        result = await run_search(query=query, limit=limit, owner_id=owner_id)
+        task_store.set_done(task_id, result)
+    except Exception as exc:
+        logger.exception(f"Discovery search task {task_id} failed: {exc}")
+        task_store.set_failed(task_id, exc)
+
+
+@app.get("/discovery/search/{task_id}")
+def discovery_search_status(task_id: str, _user: User = Depends(get_current_user)) -> dict:
+    task = task_store.get(task_id)
+    if not task:
+        raise HTTPException(status_code=404, detail="Discovery task not found")
+    return task
 
 
 @app.get("/topics", response_model=list[TopicApiResponse])

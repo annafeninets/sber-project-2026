@@ -38,6 +38,8 @@ mediacloud_collections.json
 !config/*.json
 !*.config.json
 !opencode.json
+!app/frontend/package.json
+!app/frontend/package-lock.json
 
 *.tmp
 *.temp

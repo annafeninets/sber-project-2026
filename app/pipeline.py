@@ -11,13 +11,14 @@ import asyncio
 import uuid
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta
 from typing import Any
 
-import numpy as np
 from pydantic import HttpUrl, ValidationError
 
 from app.article_summarization import summarize_articles_in_russian
 from app.config.logging import logger
+from app.config.settings import settings
 from app.core.schemas import StoryBase
 from app.discovery.clients.service import DiscoveryService
 from app.ingestion.pipeline import process_articles
@@ -26,6 +27,7 @@ from app.opencode_runner import (
     OpenCodeTimeoutError,
     run_opencode_news_summary,
 )
+from app.processing import story_linker
 from app.processing.clustering import story_builder
 from app.processing.embeddings import embedding_model
 from app.schemas import Article, SummarizeNewsRequest
@@ -226,10 +228,28 @@ def _persist_stories(
             vectors = [article["embedding"] for article in articles if article.get("embedding")]
             if not vectors:
                 continue
-            centroid = np.mean(np.asarray(vectors, dtype=float), axis=0).tolist()
+            centroid = story_linker.compute_centroid(vectors)
+            if centroid is None:
+                continue
 
-            db_story = story_repo.find_similar(centroid=centroid, topic_id=topic_id)
-            existing_count = len(db_story.articles) if db_story else 0
+            db_story = None
+            if settings.STORY_MATCH_ENABLED:
+                candidates = list(
+                    story_repo.list_recent_with_centroid(
+                        updated_after=datetime.utcnow() - timedelta(days=settings.STORY_MATCH_LOOKBACK_DAYS),
+                        topic_id=topic_id,
+                    )
+                )
+                db_story = story_linker.find_matching_story(
+                    candidates,
+                    centroid,
+                    settings.STORY_MATCH_SIMILARITY_THRESHOLD,
+                )
+            # Existing installations may only have the original ``centroid``
+            # populated. Keep them linkable during the gradual migration.
+            if not db_story:
+                db_story = story_repo.find_similar(centroid=centroid, topic_id=topic_id)
+            existing_count = (db_story.article_count or len(db_story.articles)) if db_story else 0
 
             if not db_story:
                 cluster_id = f"{uuid.uuid4().hex[:16]}"
@@ -245,20 +265,27 @@ def _persist_stories(
                 )
 
             linked = 0
+            new_vectors: list[list[float]] = []
             for article in articles:
                 article_id = article.get("id")
-                if article_id:
+                if article_id and not story_repo.has_article(db_story.id, article_id):
                     story_repo.add_article_to_story(db_story.id, article_id)
                     linked += 1
+                    if article.get("embedding"):
+                        new_vectors.append(article["embedding"])
 
             if existing_count:
-                story_repo.update_cluster(
-                    db_story,
-                    centroid=centroid,
-                    title=story.get("title", db_story.title),
-                    existing_article_count=existing_count,
-                    new_article_count=linked,
+                merged_centroid, total_count = story_linker.merge_centroid(
+                    db_story.centroid_embedding or db_story.centroid,
+                    existing_count,
+                    new_vectors,
                 )
+                db_story.title = story.get("title", db_story.title)
+                if linked:
+                    db_story.summary = None
+                story_repo.update_centroid(db_story, merged_centroid, total_count)
+            else:
+                story_repo.set_centroid(db_story, centroid, linked)
 
             saved_ids.append(db_story.id)
 

@@ -2,9 +2,11 @@
 
 Backend собирает новости из подключаемых источников, извлекает и переводит текст на русский язык, удаляет дубли, строит embeddings, объединяет статьи в события и отдаёт персональные ленты через FastAPI.
 
-Этот репозиторий также содержит `docker-compose.yml`, который запускает весь стенд: backend, worker, frontend, PostgreSQL, Redis и Qdrant. Frontend должен находиться рядом в каталоге `../ai-news-aggregator-frontend`.
+Этот репозиторий также содержит `docker-compose.yml`, который запускает весь стенд: backend, worker, встроенный Vue frontend, PostgreSQL, Redis, Qdrant и необязательный Miniflux. Исходники интерфейса находятся в `app/frontend`; внешний frontend всё ещё можно выбрать через `FRONTEND_CONTEXT`.
 
-> Периодического автоматического сбора в проекте намеренно нет. Сбор запускается пользователем для конкретной темы или оператором вручную.
+> По умолчанию сбор запускается пользователем или оператором вручную. Планировщик из AI-5 сохранён как опция и включается только явным `ENABLE_SCHEDULER=true`.
+
+Что именно перенесено из `feature/AI-5-mergefix`, как это объединено с ускоренным pipeline и где продолжать работу: [docs/ai5-integration.md](docs/ai5-integration.md).
 
 ## Что реализовано
 
@@ -72,10 +74,8 @@ PostgreSQL, Redis и Qdrant доступны только во внутренн�
 Требования: Docker Engine с Compose plugin, Git и не менее 8 GiB свободной RAM. Первый ML-запуск скачивает BGE-M3 и занимает больше времени.
 
 ```bash
-git clone --branch feature/production-ready \
+git clone --branch feature/faster-collection \
   https://gitlab2.sberlab.nsu.ru/ai-news-aggregator/ai-news-aggregator-backend.git
-git clone --branch feature/production-ready \
-  http://gitlab2.sberlab.nsu.ru/ai-news-aggregator/ai-news-aggregator-frontend.git
 
 cd ai-news-aggregator-backend
 cp .env.example .env
@@ -87,6 +87,8 @@ cp .env.example .env
 openssl rand -base64 48   # POSTGRES_PASSWORD
 openssl rand -base64 48   # API_KEY
 openssl rand -base64 48   # JWT_SECRET
+openssl rand -base64 48   # MINIFLUX_DB_PASSWORD
+openssl rand -base64 48   # MINIFLUX_ADMIN_PASSWORD
 ```
 
 Запишите разные значения в `.env`, затем:

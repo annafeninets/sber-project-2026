@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -44,6 +44,11 @@ class Story(Base):
     )
     cluster_id: Mapped[str] = mapped_column(String(50), unique=True, index=True)
     centroid: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    # AI-5 keeps a normalized centroid and an explicit size for matching the
+    # same event across separate discovery runs. ``centroid`` remains for
+    # compatibility with the existing feed and migration history.
+    centroid_embedding: Mapped[list[float] | None] = mapped_column(JSON, nullable=True)
+    article_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     articles: Mapped[list["Article"]] = relationship("Article", secondary="story_articles")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -88,6 +93,7 @@ class User(Base):
     id: Mapped[int] = mapped_column(primary_key=True, index=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
+    hashed_password: Mapped[str | None] = mapped_column(String(255), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
     topics: Mapped[list["Topic"]] = relationship("Topic", secondary="user_topics", back_populates="users")
@@ -109,7 +115,8 @@ class UserTopic(Base):
 class RefreshToken(Base):
     __tablename__ = "refresh_tokens"
 
-    token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
