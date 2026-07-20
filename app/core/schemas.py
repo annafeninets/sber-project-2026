@@ -70,14 +70,6 @@ class UserCreate(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
-class UserResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
-    id: int
-    email: str
-    created_at: datetime
-
-
 class UserApiResponse(BaseModel):
     id: str
     email: str
@@ -88,25 +80,10 @@ class LoginRequest(UserCreate):
     pass
 
 
-# Names used by the AI-5 auth router. They intentionally share the validated
-# contract of the established API instead of maintaining two divergent schemas.
-class UserRegister(UserCreate):
-    pass
-
-
-class UserLogin(BaseModel):
-    email: str = Field(min_length=3, max_length=255)
-    password: str = Field(min_length=1, max_length=256)
-
-
 class AccessTokenResponse(BaseModel):
     access_token: str = Field(serialization_alias="accessToken")
     token_type: str = Field(default="bearer", serialization_alias="tokenType")
     expires_in: int = Field(serialization_alias="expiresIn")
-
-
-class TokenResponse(AccessTokenResponse):
-    pass
 
 
 class RegistrationResponse(AccessTokenResponse):

@@ -148,8 +148,8 @@ def _clear_refresh_cookie(response: Response) -> None:
     )
 
 
-def _user_payload(user: User) -> dict:
-    return {"id": str(user.id), "email": user.email, "displayName": user.email.split("@", 1)[0]}
+def _user_payload(user: User) -> UserApiResponse:
+    return UserApiResponse(id=str(user.id), email=user.email, displayName=user.email.split("@", 1)[0])
 
 
 def _issue_session(response: Response, user: User, repo: UserRepository) -> AccessTokenResponse:
@@ -228,7 +228,7 @@ def logout_all_sessions(
 
 
 @app.get("/auth/me", response_model=UserApiResponse)
-def current_user(user: User = Depends(get_current_user)) -> dict:
+def current_user(user: User = Depends(get_current_user)) -> UserApiResponse:
     return _user_payload(user)
 
 
