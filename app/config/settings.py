@@ -71,6 +71,24 @@ class Settings(BaseSettings):
     STORY_MATCH_SIMILARITY_THRESHOLD: float = Field(default=0.72, ge=0.0, le=1.0)
     STORY_MATCH_LOOKBACK_DAYS: int = Field(default=14, ge=1, le=365)
 
+    # Скачивание+извлечение текста статей раньше шло строго последовательно
+    # (одна статья за раз): при таймауте 15 сек x 3 попытки один недоступный
+    # источник мог держать весь прогон до 45 сек. Теперь ограничено
+    # семафором, а не полным распараллеливанием без границ — иначе прогон со
+    # 100+ статьями откроет столько же одновременных HTTP-соединений и может
+    # получить бан по rate-limit от некоторых источников.
+    INGESTION_DOWNLOAD_CONCURRENCY: int = Field(default=10, ge=1, le=50)
+    # Статьи короче этого (после extract_content ИЛИ RSS-фолбэка) отбрасываются
+    # целиком, а не публикуются с почти пустым текстом — короткий/пустой текст
+    # даёт модели мало контекста для саммари и часто означает, что извлечение
+    # не удалось (пэйвол, JS-рендеринг и т.п.), а не то, что статья и правда короткая.
+    MIN_ARTICLE_TEXT_LENGTH: int = Field(default=150, ge=0, le=2000)
+    # Домены, которые не должны попадать дальше конвейера, даже если их вернул
+    # один из discovery-источников (актуально прежде всего для общих
+    # веб-поисковиков — SearchApi/Tavily/Serper — которые не фильтруют по
+    # репутации сами). Через запятую, без протокола и "www.": "spam.example,junk.example".
+    SOURCE_DOMAIN_DENYLIST: str = ""
+
     @model_validator(mode="after")
     def validate_production_secrets(self):
         default_jwt_secret = "development-only-change-me-at-least-32-bytes"
@@ -111,6 +129,10 @@ class Settings(BaseSettings):
         if not self.MEDIACLOUD_COLLECTION_IDS:
             return []
         return [int(x.strip()) for x in self.MEDIACLOUD_COLLECTION_IDS.split(",") if x.strip()]
+
+    @property
+    def source_domain_denylist_set(self) -> set[str]:
+        return {domain.strip().lower().removeprefix("www.") for domain in self.SOURCE_DOMAIN_DENYLIST.split(",") if domain.strip()}
 
     @property
     def celery_broker_url(self) -> str:

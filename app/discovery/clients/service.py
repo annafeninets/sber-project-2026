@@ -1,6 +1,8 @@
 import asyncio
+from urllib.parse import urlparse
 
 from app.config.logging import logger
+from app.config.settings import settings
 from app.discovery.clients.currents import currents
 from app.discovery.clients.mediacloud_source import mediacloud_service
 from app.discovery.clients.miniflux import miniflux_service
@@ -11,6 +13,13 @@ from app.discovery.clients.tavily import tavily
 from app.discovery.clients.thenewsapi import thenewsapi
 
 SOURCE_TIMEOUT_SECONDS = 30
+
+
+def _domain_of(url: str) -> str:
+    try:
+        return urlparse(url).netloc.lower().removeprefix("www.")
+    except ValueError:
+        return ""
 
 
 class DiscoveryService:
@@ -60,17 +69,27 @@ class DiscoveryService:
                 return source_name, []
 
         fetched = await asyncio.gather(*(fetch_source(source) for source in self.sources))
+        denylist = settings.source_domain_denylist_set
         all_articles = []
         seen_urls = set()
         for source_name, articles in fetched:
             added = 0
+            denied = 0
             for article in articles:
                 url = article.get("url")
-                if url and url not in seen_urls:
-                    seen_urls.add(url)
-                    all_articles.append(article)
-                    added += 1
-            logger.info(f"Source {source_name} contributed {added} unique articles (total fetched: {len(articles)})")
+                if not url or url in seen_urls:
+                    continue
+                if denylist and _domain_of(url) in denylist:
+                    denied += 1
+                    continue
+                seen_urls.add(url)
+                all_articles.append(article)
+                added += 1
+            denied_note = f", skipped {denied} denylisted" if denied else ""
+            logger.info(
+                f"Source {source_name} contributed {added} unique articles"
+                f" (total fetched: {len(articles)}{denied_note})"
+            )
 
         logger.info(f"Total unique articles discovered: {len(all_articles)}")
         return all_articles[:limit]
