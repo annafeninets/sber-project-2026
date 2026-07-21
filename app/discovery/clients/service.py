@@ -1,8 +1,8 @@
 import asyncio
-from urllib.parse import urlparse
 
 from app.config.logging import logger
 from app.config.settings import settings
+from app.core.enums import GENERIC_SEARCH_SOURCE_TYPES
 from app.discovery.clients.currents import currents
 from app.discovery.clients.mediacloud_source import mediacloud_service
 from app.discovery.clients.miniflux import miniflux_service
@@ -11,15 +11,53 @@ from app.discovery.clients.searchapi import searchapi
 from app.discovery.clients.serper import serper
 from app.discovery.clients.tavily import tavily
 from app.discovery.clients.thenewsapi import thenewsapi
+from app.discovery.domains import domain_of
+from app.processing.embeddings import embedding_model
 
 SOURCE_TIMEOUT_SECONDS = 30
 
 
-def _domain_of(url: str) -> str:
-    try:
-        return urlparse(url).netloc.lower().removeprefix("www.")
-    except ValueError:
-        return ""
+def _filter_by_relevance(articles: list[dict], query: str) -> list[dict]:
+    """
+    Отсекает статьи от общих веб-поисковиков (SearchApi/Tavily/Serper),
+    у которых эмбеддинг title+description слабо похож на эмбеддинг query —
+    эти источники ищут по ключевым словам без гарантии реальной
+    тематической близости и были основным источником "странных" статей в
+    выдаче.
+
+    Выполняется на title+description, до скачивания/извлечения полного текста.
+
+    Статьи, отфильтрованные здесь, не попадают в SourceQualitySample: "нерелевантно запросу" и "домен
+    плохо извлекается" два независимых сигнала. Домен, с которого Serper
+    иногда приносит статьи не по теме, может при этом извлекаться
+    (полный, длинный текст) — смешивать эти сигналы занизило бы его
+    extraction_success_rate за то, что не имеет отношения к качеству
+    извлечения текста.
+    """
+    candidate_indices = [
+        i for i, article in enumerate(articles) if article.get("source_type") in GENERIC_SEARCH_SOURCE_TYPES
+    ]
+    if not candidate_indices:
+        return articles
+
+    texts = [query] + [
+        f"{articles[i].get('title', '')}. {articles[i].get('description', '')}".strip() for i in candidate_indices
+    ]
+    embeddings = embedding_model.get_embeddings(texts)
+    query_vector = embeddings[0]
+
+    dropped = 0
+    keep = set(range(len(articles))) - set(candidate_indices)
+    for candidate_index, vector in zip(candidate_indices, embeddings[1:], strict=True):
+        similarity = sum(a * b for a, b in zip(query_vector, vector, strict=True))
+        if similarity >= settings.RELEVANCE_MIN_SIMILARITY:
+            keep.add(candidate_index)
+        else:
+            dropped += 1
+
+    if dropped:
+        logger.info(f"Relevance filter dropped {dropped} generic-search article(s) unrelated to query='{query}'")
+    return [article for i, article in enumerate(articles) if i in keep]
 
 
 class DiscoveryService:
@@ -79,7 +117,7 @@ class DiscoveryService:
                 url = article.get("url")
                 if not url or url in seen_urls:
                     continue
-                if denylist and _domain_of(url) in denylist:
+                if denylist and domain_of(url) in denylist:
                     denied += 1
                     continue
                 seen_urls.add(url)
@@ -90,6 +128,9 @@ class DiscoveryService:
                 f"Source {source_name} contributed {added} unique articles"
                 f" (total fetched: {len(articles)}{denied_note})"
             )
+
+        if query and settings.RELEVANCE_FILTER_ENABLED:
+            all_articles = await asyncio.to_thread(_filter_by_relevance, all_articles, query)
 
         logger.info(f"Total unique articles discovered: {len(all_articles)}")
         return all_articles[:limit]

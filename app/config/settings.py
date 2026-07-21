@@ -71,23 +71,53 @@ class Settings(BaseSettings):
     STORY_MATCH_SIMILARITY_THRESHOLD: float = Field(default=0.72, ge=0.0, le=1.0)
     STORY_MATCH_LOOKBACK_DAYS: int = Field(default=14, ge=1, le=365)
 
-    # Скачивание+извлечение текста статей раньше шло строго последовательно
-    # (одна статья за раз): при таймауте 15 сек x 3 попытки один недоступный
-    # источник мог держать весь прогон до 45 сек. Теперь ограничено
-    # семафором, а не полным распараллеливанием без границ — иначе прогон со
-    # 100+ статьями откроет столько же одновременных HTTP-соединений и может
-    # получить бан по rate-limit от некоторых источников.
+    # Скачивание+извлечение текста статей теперь ограничено семафором
     INGESTION_DOWNLOAD_CONCURRENCY: int = Field(default=10, ge=1, le=50)
     # Статьи короче этого (после extract_content ИЛИ RSS-фолбэка) отбрасываются
     # целиком, а не публикуются с почти пустым текстом — короткий/пустой текст
     # даёт модели мало контекста для саммари и часто означает, что извлечение
-    # не удалось (пэйвол, JS-рендеринг и т.п.), а не то, что статья и правда короткая.
+    # не удалось, а не то, что статья и правда короткая.
     MIN_ARTICLE_TEXT_LENGTH: int = Field(default=150, ge=0, le=2000)
     # Домены, которые не должны попадать дальше конвейера, даже если их вернул
     # один из discovery-источников (актуально прежде всего для общих
     # веб-поисковиков — SearchApi/Tavily/Serper — которые не фильтруют по
     # репутации сами). Через запятую, без протокола и "www.": "spam.example,junk.example".
     SOURCE_DOMAIN_DENYLIST: str = ""
+    # Обратное denylist'у: домены, которым доверяем независимо от того, какой
+    # discovery-источник их вернул (в т.ч. общие веб-поисковики). Не отменяет
+    # понижение веса generic-поиска само по себе.
+    SOURCE_DOMAIN_ALLOWLIST: str = ""
+    # SearchApi/Tavily/Serper — общие веб-поисковики: находят что угодно
+    # похожее на запрос по ключевым словам, включая тематически далёкие
+    # статьи (блог упомянул слово из query мельком, агрегатор скопировал
+    # заголовок и т.д.) — считается главным источником "странных" статей в
+    # выдаче. Фильтруются по косинусной близости эмбеддинга query к
+    # эмбеддингу title+description статьи, до скачивания/извлечения полного
+    # текста — дешёвая проверка на этапе discovery, а не после дорогой
+    # загрузки. RSS/News-API источники не фильтруются: они не устроены как
+    # "поиск по query", у них нет обещания релевантности, которое можно бы
+    # было проверить.
+    RELEVANCE_FILTER_ENABLED: bool = True
+    RELEVANCE_MIN_SIMILARITY: float = Field(default=0.28, ge=0.0, le=1.0)
+
+    # Персистентная статистика качества источников/доменов (см.
+    # app.core.models.SourceQualitySample) — копится сама на каждом обычном
+    # ingestion-прогоне, а не только через ручной tests/test_source_quality.py.
+    SOURCE_QUALITY_TRACKING_ENABLED: bool = True
+    # Автоматическая проверка накопленной статистики: если extraction_success_rate
+    # источника/домена за последние SOURCE_QUALITY_LOOKBACK_DAYS дней ниже
+    # SOURCE_QUALITY_MIN_SUCCESS_RATE — WARNING в лог (тот же порог 30%, что и
+    # ручной "ВНИМАНИЕ" в tests/test_source_quality.py, для единообразия сигнала).
+    SOURCE_QUALITY_CHECK_ENABLED: bool = True
+    SOURCE_QUALITY_LOOKBACK_DAYS: int = Field(default=14, ge=1, le=365)
+    # Меньше этого числа сэмплов — доверять проценту рано (2 статьи из 2
+    # неудачных не значат "источник плохой", это просто мало данных).
+    SOURCE_QUALITY_MIN_SAMPLES: int = Field(default=20, ge=1, le=10_000)
+    SOURCE_QUALITY_MIN_SUCCESS_RATE: float = Field(default=0.3, ge=0.0, le=1.0)
+    # Проверка — дешёвый агрегирующий SQL-запрос, но без троттлинга каждый
+    # обычный прогон discovery заново логировал бы то же самое об одних и тех
+    # же давно известных проблемных источниках.
+    SOURCE_QUALITY_CHECK_COOLDOWN_HOURS: int = Field(default=24, ge=1, le=168)
 
     @model_validator(mode="after")
     def validate_production_secrets(self):
@@ -133,6 +163,10 @@ class Settings(BaseSettings):
     @property
     def source_domain_denylist_set(self) -> set[str]:
         return {domain.strip().lower().removeprefix("www.") for domain in self.SOURCE_DOMAIN_DENYLIST.split(",") if domain.strip()}
+
+    @property
+    def source_domain_allowlist_set(self) -> set[str]:
+        return {domain.strip().lower().removeprefix("www.") for domain in self.SOURCE_DOMAIN_ALLOWLIST.split(",") if domain.strip()}
 
     @property
     def celery_broker_url(self) -> str:

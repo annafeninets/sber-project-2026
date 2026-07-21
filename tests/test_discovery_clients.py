@@ -4,7 +4,7 @@ import pytest
 
 from app.discovery.clients import rss_client, service
 from app.discovery.clients.rss_client import RSSClient, _unwrap_bing_news_url
-from app.discovery.clients.service import DiscoveryService
+from app.discovery.clients.service import DiscoveryService, _filter_by_relevance
 
 
 @pytest.mark.asyncio
@@ -96,3 +96,25 @@ async def test_rss_client_uses_multilingual_query_specific_news_feeds(monkeypatc
         "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=fr-FR&setlang=fr",
         "https://www.bing.com/news/search?q=machine+learning&format=rss&mkt=de-DE&setlang=de",
     ]
+
+
+def test_relevance_filter_drops_low_similarity_generic_search_articles(monkeypatch) -> None:
+    articles = [
+        {"title": "GPT-6 released", "description": "OpenAI ships new model", "source_type": "tavily", "url": "a"},
+        {"title": "Local bakery news", "description": "Bread prices rise", "source_type": "serper", "url": "b"},
+        {"title": "Feed item, kept regardless", "description": "", "source_type": "rss", "url": "c"},
+    ]
+
+    def fake_get_embeddings(texts):
+        # texts[0] — сам query; дальше по одному на каждую generic-search статью
+        # (в порядке their appearance среди articles, т.е. индексы 0 и 1 выше).
+        assert texts[0] == "искусственный интеллект"
+        return [[1.0, 0.0], [0.9, 0.1], [0.0, 1.0]]
+
+    monkeypatch.setattr(service.embedding_model, "get_embeddings", fake_get_embeddings)
+    monkeypatch.setattr(service.settings, "RELEVANCE_MIN_SIMILARITY", 0.5)
+
+    result = _filter_by_relevance(articles, "искусственный интеллект")
+
+    urls = {article["url"] for article in result}
+    assert urls == {"a", "c"}  # "b" (не по теме, generic search) отфильтрована; "c" (RSS) не трогаем вообще
