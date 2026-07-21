@@ -49,18 +49,28 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
     story = SimpleNamespace(
         id=10,
         title="История",
-        summary="Описание.",
         topic="Тема",
         topic_id=7,
         cluster_id="cluster",
         created_at=None,
         updated_at=None,
+    )
+    # Последнее обновление сюжета — именно оно,
+    # а не Story напрямую, теперь несёт summary и список статей батча.
+    latest_update = SimpleNamespace(
+        story_id=10,
+        summary="Описание.",
+        created_at=None,
         articles=[russian, foreign],
     )
 
     class Repository:
         def list_visible(self, user_id, topic_id, limit):
             return [story]
+
+        def list_latest_unread_updates(self, story_ids, user_id):
+            assert story_ids == [10]
+            return {10: latest_update}
 
     monkeypatch.setattr(main, "StoryRepository", lambda db: Repository())
 
@@ -69,6 +79,7 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
     assert response["total"] == 1
     assert response["items"][0]["articleCount"] == 1
     assert response["items"][0]["articles"][0]["id"] == str(russian.id)
+    assert response["items"][0]["summary"] == "Описание."
 
 
 def test_custom_topic_is_owned_by_current_user(monkeypatch) -> None:

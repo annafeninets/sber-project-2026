@@ -81,21 +81,21 @@ def test_index_articles_uses_single_embedding_and_qdrant_batch(monkeypatch) -> N
 
 
 def test_story_summarization_skips_single_article_clusters(monkeypatch) -> None:
-    story = SimpleNamespace(id=1, summary=None, articles=[SimpleNamespace()])
+    update = SimpleNamespace(id=100, story_id=1, summary=None, articles=[SimpleNamespace()])
 
     class FakeStoryRepository:
         def __init__(self, db):
             pass
 
-        def get_by_id(self, story_id):
-            return story if story_id == 1 else None
+        def get_latest_update(self, story_id):
+            return update if story_id == 1 else None
 
     monkeypatch.setattr(pipeline, "StoryRepository", FakeStoryRepository)
     monkeypatch.setattr(pipeline, "get_db", lambda: nullcontext(object()))
     monkeypatch.setattr(
         pipeline,
         "run_opencode_news_summary",
-        lambda request: pytest.fail("single-article stories must not call the AI model"),
+        lambda request: pytest.fail("single-article story updates must not call the AI model"),
     )
 
     pipeline._summarize_stories([1])

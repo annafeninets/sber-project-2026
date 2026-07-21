@@ -272,29 +272,39 @@ async def get_stories(
 ):
     if topic is not None:
         _get_visible_topic(topic, user, TopicRepository(db))
-    stories = StoryRepository(db).list_visible(user.id, topic_id=topic, limit=min(max(limit, 1), 100))
+    story_repo = StoryRepository(db)
+    stories = story_repo.list_visible(user.id, topic_id=topic, limit=min(max(limit, 1), 100))
+    unread_updates = story_repo.list_latest_unread_updates([story.id for story in stories], user.id)
+
     result = []
     for story in stories:
-        russian_articles = [article for article in story.articles if article.language == "ru"]
+        update = unread_updates.get(story.id)
+        if not update:
+            # Либо ещё нет ни одного батча (не должно происходить для
+            # видимых историй), либо пользователь уже прочитал последнее
+            # обновление и новых статей по этому событию пока не нашлось —
+            # в обоих случаях историю не показываем.
+            continue
+        russian_articles = [article for article in update.articles if article.language == "ru"]
         if not russian_articles:
             continue
         published_at = max(
-            (article.published_date or article.created_at for article in russian_articles), default=story.updated_at
+            (article.published_date or article.created_at for article in russian_articles), default=update.created_at
         )
         sources = {article.source for article in russian_articles if article.source}
         result.append(
             {
                 "id": str(story.id),
                 "title": story.title,
-                "summary": story.summary,
+                "summary": update.summary,
                 "topic": story.topic,
                 "topicId": str(story.topic_id) if story.topic_id else None,
                 "publishedAt": published_at,
-                "updatedAt": story.updated_at,
+                "updatedAt": update.created_at,
                 "articleCount": len(russian_articles),
                 "sourceCount": len(sources),
                 "importanceScore": max((article.importance_score or 0.0 for article in russian_articles), default=0.0),
-                "summaryReady": bool(story.summary),
+                "summaryReady": bool(update.summary),
                 "articles": [
                     {
                         "id": str(article.id),
@@ -313,23 +323,31 @@ async def get_stories(
 
 @app.get("/stories/{story_id}")
 async def get_story(story_id: int, user: User = Depends(get_current_user), db=Depends(get_db)):
-    story = StoryRepository(db).get_visible_by_id(story_id, user.id)
+    story_repo = StoryRepository(db)
+    story = story_repo.get_visible_by_id(story_id, user.id)
     if not story:
         raise HTTPException(status_code=404, detail="Story not found")
-    russian_articles = [article for article in story.articles if article.language == "ru"]
+    unread_updates = story_repo.list_latest_unread_updates([story.id], user.id)
+    update = unread_updates.get(story.id)
+    if not update:
+        # Уже прочитано и новых статей по этому событию ещё не нашлось — с
+        # точки зрения пользователя это то же самое, что истории не
+        # существует прямо сейчас.
+        raise HTTPException(status_code=404, detail="Story not found")
+    russian_articles = [article for article in update.articles if article.language == "ru"]
     if not russian_articles:
         raise HTTPException(status_code=404, detail="Story not found")
     topic = TopicRepository(db).get_by_id(story.topic_id) if story.topic_id else None
     read_ids = UserRepository(db).read_article_ids(user.id, [article.id for article in russian_articles])
     published_at = max(
-        (article.published_date or article.created_at for article in russian_articles), default=story.updated_at
+        (article.published_date or article.created_at for article in russian_articles), default=update.created_at
     )
     sources = {article.source for article in russian_articles if article.source}
     return {
         "id": str(story.id),
         "title": story.title,
-        "summary": story.summary,
-        "summaryReady": bool(story.summary),
+        "summary": update.summary,
+        "summaryReady": bool(update.summary),
         "topicId": str(story.topic_id) if story.topic_id else None,
         "topic": {"id": str(topic.id), "name": topic.label or topic.query, "slug": str(topic.id)} if topic else None,
         "publishedAt": published_at,
@@ -346,6 +364,26 @@ async def get_story(story_id: int, user: User = Depends(get_current_user), db=De
             if topic
         ],
     }
+
+
+@app.post("/stories/{story_id}/read", response_model=ReadStateResponse)
+def mark_story_read(story_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    """
+    Отмечает последнее обновление сюжета прочитанным для этого
+    пользователя — каскадно закрывает и все более ранние обновления той же
+    Story. Событие остаётся в базе; из ленты пользователя оно пропадёт, пока
+    не появится новый батч статей.
+
+    Открытие GET /stories/{id} не отмечает историю прочитанной автоматически:
+    фронтенд должен вызывать этот эндпоинт только когда пользователь
+    действительно долистал материал до конца, а не просто открыл страницу.
+    """
+    story_repo = StoryRepository(db)
+    story = story_repo.get_visible_by_id(story_id, user.id)
+    if not story:
+        raise HTTPException(status_code=404, detail="Story not found")
+    story_repo.mark_all_updates_read(user.id, story.id)
+    return {"read": True}
 
 
 @app.get("/search")

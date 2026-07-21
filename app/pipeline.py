@@ -20,6 +20,7 @@ from app.article_summarization import summarize_articles_in_russian
 from app.config.logging import logger
 from app.config.settings import settings
 from app.core.enums import GENERIC_SEARCH_SOURCE_TYPES
+from app.core.models import StoryUpdate
 from app.core.schemas import StoryBase
 from app.discovery.clients.service import DiscoveryService
 from app.ingestion.pipeline import process_articles
@@ -110,7 +111,8 @@ async def run_discovery_cycle(
     story_ids_to_summarize = list(saved_story_ids)
     if summarize and topic_id:
         with get_db() as db:
-            pending_story_ids = [story.id for story in StoryRepository(db).list_without_summary(topic_id, limit=2)]
+            pending_updates = StoryRepository(db).list_updates_without_summary(topic_id, limit=2)
+            pending_story_ids = [update.story_id for update in pending_updates]
         story_ids_to_summarize = list(dict.fromkeys([*saved_story_ids, *pending_story_ids]))
 
     if summarize and story_ids_to_summarize:
@@ -265,13 +267,13 @@ def _persist_stories(
                     )
                 )
 
-            linked = 0
+            linked_article_ids: list[int] = []
             new_vectors: list[list[float]] = []
             for article in articles:
                 article_id = article.get("id")
                 if article_id and not story_repo.has_article(db_story.id, article_id):
                     story_repo.add_article_to_story(db_story.id, article_id)
-                    linked += 1
+                    linked_article_ids.append(article_id)
                     if article.get("embedding"):
                         new_vectors.append(article["embedding"])
 
@@ -282,11 +284,22 @@ def _persist_stories(
                     new_vectors,
                 )
                 db_story.title = story.get("title", db_story.title)
-                if linked:
-                    db_story.summary = None
                 story_repo.update_centroid(db_story, merged_centroid, total_count)
             else:
-                story_repo.set_centroid(db_story, centroid, linked)
+                story_repo.set_centroid(db_story, centroid, len(linked_article_ids))
+
+            if linked_article_ids:
+                # Доливаем в ещё непрочитанный батч, если он есть — иначе
+                # при следующем прогоне до чтения пользователем предыдущий
+                # непрочитанный батч был бы молча потерян (list_latest_unread_updates
+                # показывает только один, самый свежий, батч на Story).
+                # Если последний батч уже кем-то прочитан — открываем новый:
+                # нельзя задним числом менять то, что уже показано пользователю.
+                open_update = story_repo.get_open_update(db_story.id)
+                if open_update:
+                    story_repo.append_to_update(open_update, linked_article_ids)
+                else:
+                    story_repo.create_update(db_story.id, linked_article_ids)
 
             saved_ids.append(db_story.id)
 
@@ -352,15 +365,15 @@ def _to_http_url(value: str | None) -> HttpUrl | None:
 
 def _summarize_stories(story_ids: list[int], max_stories: int = 2, max_articles_per_story: int = 15) -> None:
     """
-    Генерирует суммаризацию для историй через OpenCode.
+    Генерирует саммаризацию для сюжетов через OpenCode.
 
-    Синхронная функция вызывается через asyncio.to_thread. Два крупнейших
-    многосоставных сюжета обрабатываются параллельно; одиночные кластеры уже
-    представлены саммари статьи и не требуют отдельного вызова модели.
+    Саммаризируется не вся накопленная история сюжета, а только его самое свежее
+    обновление и только статьи, попавшие именно в этот батч.
+    Пользователь, уже прочитавший предыдущий батч этой же Story,
+    должен увидеть саммари новых статей, а не пересказ всего, что уже читал.
 
-    Саммаризируются не все story_ids, а только первые max_stories по размеру
-    кластера (сортировка по количеству статей, по убыванию) — иначе прогон с
-    десятками историй растягивается на часы (каждый вызов OpenCode — до 180 сек).
+    Саммаризируются не все story_ids, а только первые max_stories обновлений
+    по размеру батча (сортировка по количеству статей, по убыванию).
     """
     if not story_ids:
         return
@@ -368,15 +381,18 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 2, max_articles_
     requests: list[tuple[int, SummarizeNewsRequest]] = []
     with get_db() as db:
         story_repo = StoryRepository(db)
-        stories = [story for story in (story_repo.get_by_id(story_id) for story_id in story_ids) if story]
-        # A one-article cluster already has an article summary; a second model call
-        # would repeat the same information and was the largest avoidable delay.
-        stories = [story for story in stories if not story.summary and len(story.articles) >= 2]
-        stories.sort(key=lambda story: len(story.articles), reverse=True)
+        updates = [
+            update
+            for update in (story_repo.get_latest_update(story_id) for story_id in story_ids)
+            if update is not None
+        ]
+        # Обновление с одной статьёй уже покрыто её собственным AI-саммари
+        updates = [update for update in updates if not update.summary and len(update.articles) >= 2]
+        updates.sort(key=lambda update: len(update.articles), reverse=True)
 
-        for story in stories[:max_stories]:
+        for update in updates[:max_stories]:
             article_objects = []
-            for article in story.articles[:max_articles_per_story]:
+            for article in update.articles[:max_articles_per_story]:
                 url = _to_http_url(article.url)
                 if not url:
                     continue
@@ -393,34 +409,33 @@ def _summarize_stories(story_ids: list[int], max_stories: int = 2, max_articles_
                 )
             if article_objects:
                 requests.append(
-                    (story.id, SummarizeNewsRequest(articles=article_objects, target_language="ru", top_k=1))
+                    (update.id, SummarizeNewsRequest(articles=article_objects, target_language="ru", top_k=1))
                 )
 
     if not requests:
-        logger.info("No multi-article stories require an AI summary")
+        logger.info("No multi-article story updates require an AI summary")
         return
 
     summaries: dict[int, str] = {}
     with ThreadPoolExecutor(max_workers=min(2, len(requests))) as executor:
-        futures = {executor.submit(run_opencode_news_summary, request): story_id for story_id, request in requests}
+        futures = {executor.submit(run_opencode_news_summary, request): update_id for update_id, request in requests}
         for future in as_completed(futures):
-            story_id = futures[future]
+            update_id = futures[future]
             try:
-                summaries[story_id] = future.result()
+                summaries[update_id] = future.result()
             except OpenCodeTimeoutError as exc:
-                logger.error(f"Timeout summarizing story {story_id}: {exc}")
+                logger.error(f"Timeout summarizing story update {update_id}: {exc}")
             except OpenCodeError as exc:
-                logger.error(f"OpenCode error summarizing story {story_id}: {exc}")
+                logger.error(f"OpenCode error summarizing story update {update_id}: {exc}")
             except Exception as exc:
-                logger.error(f"Unexpected error summarizing story {story_id}: {exc}")
+                logger.error(f"Unexpected error summarizing story update {update_id}: {exc}")
 
     with get_db() as db:
-        story_repo = StoryRepository(db)
-        for story_id, summary in summaries.items():
-            story = story_repo.get_by_id(story_id)
-            if story:
-                story.summary = summary
-                logger.info(f"Story {story_id} summarized successfully")
+        for update_id, summary in summaries.items():
+            update = db.get(StoryUpdate, update_id)
+            if update:
+                update.summary = summary
+                logger.info(f"Story update {update_id} (story {update.story_id}) summarized successfully")
         db.commit()
 
     logger.info("Summarization complete")

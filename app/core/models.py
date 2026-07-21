@@ -54,11 +54,59 @@ class Story(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
+    updates: Mapped[list["StoryUpdate"]] = relationship(
+        "StoryUpdate", back_populates="story", cascade="all, delete-orphan", order_by="StoryUpdate.id"
+    )
+
 
 class StoryArticle(Base):
     __tablename__ = "story_articles"
     story_id: Mapped[int] = mapped_column(ForeignKey("stories.id", ondelete="CASCADE"), primary_key=True)
     article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True)
+
+
+class StoryUpdate(Base):
+    """
+    Один "батч" сюжета: статьи, привязанные к Story за один конкретный прогон
+    discovery, плюс саммари, составленное исключительно из них. Событие (Story) — постоянно; обновления —
+    то, что пользователь реально читает и что может быть "прочитано" отдельно
+    от самого события, которое остаётся жить дальше.
+    """
+
+    __tablename__ = "story_updates"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id", ondelete="CASCADE"), index=True)
+    summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+    story: Mapped["Story"] = relationship("Story", back_populates="updates")
+    articles: Mapped[list["Article"]] = relationship("Article", secondary="story_update_articles")
+
+
+class StoryUpdateArticle(Base):
+    __tablename__ = "story_update_articles"
+    story_update_id: Mapped[int] = mapped_column(
+        ForeignKey("story_updates.id", ondelete="CASCADE"), primary_key=True
+    )
+    article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True)
+
+
+class StoryUpdateRead(Base):
+    """
+    Пользователь прочитал конкретное обновление сюжета. Нет DELETE/"отменить
+    прочтение" — в отличие от UserRead (статьи), для сюжета откат в
+    непрочитанное не имеет смысла: если появится новый батч статей, он и так
+    вернёт сюжет в ленту сам по себе.
+    """
+
+    __tablename__ = "story_update_reads"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    story_update_id: Mapped[int] = mapped_column(
+        ForeignKey("story_updates.id", ondelete="CASCADE"), primary_key=True
+    )
+    read_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 class Topic(Base):
