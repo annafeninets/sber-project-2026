@@ -34,9 +34,9 @@ from app.ingestion.downloader import downloader
 from app.ingestion.extractor import extract_content
 from app.ingestion.language import detect_language
 
-QUERY = "искусственный интеллект"
+QUERY = "artificial intellegent"
 SAMPLE_SIZE = 12
-FRESHNESS_WINDOW = timedelta(days=14)
+FRESHNESS_WINDOW = timedelta(days=365)
 
 FIXED_RSS_FEEDS = [
     "https://lenta.ru/rss",
