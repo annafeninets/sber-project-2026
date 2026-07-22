@@ -6,4 +6,4 @@ def domain_of(url: str) -> str:
     try:
         return urlparse(url).netloc.lower().removeprefix("www.")
     except ValueError:
-        return ""
+        return "" 

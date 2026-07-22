@@ -46,6 +46,15 @@ def _filter_by_relevance(articles: list[dict], query: str) -> list[dict]:
     embeddings = embedding_model.get_embeddings(texts)
     query_vector = embeddings[0]
 
+    query_norm = sum(component * component for component in query_vector) ** 0.5
+    if query_norm < 1e-6:
+        # Запрос короче ~10 символов после strip (например "AI") не получает
+        # настоящий эмбеддинг — только нулевой вектор-заглушку. без этой
+        # проверки фильтр отбрасывал бы все статьи от generic-поиска для
+        # любого короткого запроса — это ложное срабатывание фильтра
+        # ("не смогли посчитать похожесть"), а не сигнал о нерелевантности.
+        return articles
+
     dropped = 0
     keep = set(range(len(articles))) - set(candidate_indices)
     for candidate_index, vector in zip(candidate_indices, embeddings[1:], strict=True):

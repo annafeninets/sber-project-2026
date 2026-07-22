@@ -118,3 +118,30 @@ def test_relevance_filter_drops_low_similarity_generic_search_articles(monkeypat
 
     urls = {article["url"] for article in result}
     assert urls == {"a", "c"}  # "b" (не по теме, generic search) отфильтрована; "c" (RSS) не трогаем вообще
+
+
+def test_relevance_filter_does_not_drop_everything_for_a_short_query(monkeypatch) -> None:
+    """
+    Короткий запрос вроде "AI" (< 10 символов) не получает настоящий
+    эмбеддинг в EmbeddingModel.get_embeddings — только нулевой вектор-заглушку.
+    Без явной защиты это привело бы к тому, что косинусная близость с любой
+    статьёй равна 0, и фильтр отбросил бы вообще все статьи от generic-поиска
+    для любого короткого запроса.
+    """
+    articles = [
+        {"title": "GPT-6 released", "description": "OpenAI ships new model", "source_type": "tavily", "url": "a"},
+        {"title": "Local bakery news", "description": "Bread prices rise", "source_type": "serper", "url": "b"},
+    ]
+
+    def fake_get_embeddings(texts):
+        zero = [0.0, 0.0]
+        # Имитирует реальное поведение EmbeddingModel.get_embeddings для
+        # текста короче ~10 символов: нулевой вектор вместо настоящего эмбеддинга.
+        return [zero] + [[1.0, 0.0], [0.0, 1.0]]
+
+    monkeypatch.setattr(service.embedding_model, "get_embeddings", fake_get_embeddings)
+    monkeypatch.setattr(service.settings, "RELEVANCE_MIN_SIMILARITY", 0.5)
+
+    result = _filter_by_relevance(articles, "AI")
+
+    assert {article["url"] for article in result} == {"a", "b"}
