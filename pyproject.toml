@@ -5,7 +5,7 @@ description = "AI News Aggregator"
 authors = [
     { name = "a.feninets", email = "a.feninets@g.nsu.ru" }
 ]
-requires-python = ">=3.11,<4.0.0"
+requires-python = ">=3.11,<3.15"
 
 dependencies = [
     "fastapi>=0.116.0,<1.0.0",
@@ -19,12 +19,10 @@ dependencies = [
     "httpx>=0.28.1,<0.29.0",
     "requests>=2.32.0,<3.0.0",
 
-    "sentence-transformers==2.2.2",
-    "torch==2.0.0",
+    "sentence-transformers>=5.0.0",
+    "torch>=2.7.0,<3.0.0",
     "numpy>=2.2.0,<3.0.0",
     "scikit-learn>=1.7.0,<2.0.0",
-    "transformers==4.30.0",
-    "huggingface-hub==0.19.4",
 
     "redis>=8.0.1,<9.0.0",
     "pydantic>=2.13.4,<3.0.0",
@@ -42,6 +40,8 @@ dependencies = [
     "apscheduler>=3.11.3,<4.0.0",
     "python-dotenv>=1.2.2,<2.0.0",
     "PyJWT>=2.7.0,<3.0.0",
+    "keybert (>=0.9.0,<0.10.0)",
+    "spacy>=3.8.0,<3.9.0",
 ]
 [dependency-groups]
 dev = [

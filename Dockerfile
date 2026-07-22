@@ -29,7 +29,10 @@ RUN poetry config requests.max-retries 5 \
         if [ "$attempt" = 3 ]; then exit 1; fi; \
         sleep 5; \
     done \
-    && python -c "import celery, fastapi, jwt, pydantic, pwdlib, torch"
+    && python -m spacy download ru_core_news_sm \
+    && python -c "import celery, fastapi, jwt, pydantic, pwdlib, torch, numpy; \
+import torch as _torch, numpy as _numpy; \
+_torch.from_numpy(_numpy.array([1.0], dtype=_numpy.float32))"
 
 COPY . .
 

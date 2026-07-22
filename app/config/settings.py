@@ -111,6 +111,18 @@ class Settings(BaseSettings):
     TEMPLATE_SPAM_MIN_ARTICLES: int = Field(default=4, ge=2, le=50)
     TEMPLATE_SPAM_MIN_SIMILARITY: float = Field(default=0.55, ge=0.0, le=1.0)
 
+    # Обогащение статьи ключевыми словами,
+    # сущностями и автоматической рубрикой (zero-shot по эмбеддингам.
+    ARTICLE_ENRICHMENT_ENABLED: bool = True
+    KEYWORDS_PER_ARTICLE: int = Field(default=8, ge=1, le=30)
+    ENTITIES_PER_ARTICLE: int = Field(default=10, ge=1, le=30)
+    SPACY_MODEL_NAME: str = "ru_core_news_sm"
+    TOPIC_CLASSIFICATION_ENABLED: bool = True
+    # Ниже этого порога статья недостаточно уверенно похожа ни на одну
+    # категорию из CATEGORY_SEEDS — честнее оставить category=None, чем
+    # навязать случайно ближайшую.
+    TOPIC_CLASSIFICATION_MIN_SIMILARITY: float = Field(default=0.2, ge=0.0, le=1.0)
+
     # Персистентная статистика качества источников/доменов копится сама на каждом обычном
     # ingestion-прогоне, а не только через ручной tests/test_source_quality.py.
     SOURCE_QUALITY_TRACKING_ENABLED: bool = True
