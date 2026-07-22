@@ -26,6 +26,9 @@ class Article(Base):
     embedding_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     importance_score: Mapped[float] = mapped_column(Float, default=0.0, index=True)
     summary_generated_by: Mapped[str] = mapped_column(String(20), default="extractive")
+    keywords: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
+    entities: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
+    category: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
