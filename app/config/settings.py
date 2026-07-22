@@ -71,6 +71,15 @@ class Settings(BaseSettings):
     STORY_MATCH_SIMILARITY_THRESHOLD: float = Field(default=0.72, ge=0.0, le=1.0)
     STORY_MATCH_LOOKBACK_DAYS: int = Field(default=14, ge=1, le=365)
 
+    # DBSCAN в StoryBuilder кластеризует статьи одного прогона discovery чисто
+    # по похожести эмбеддингов, без учёта времени публикации — из-за этого
+    # два разных, разнесённых по времени события с похожей формулировкой
+    # ("OpenAI анонсировала GPT-4" / "...GPT-5") рисковали слипнуться в одну
+    # историю. Этот порог не даёт объединить статьи, между датами публикации
+    # которых больше STORY_CLUSTER_MAX_TIME_GAP_HOURS, независимо от того,
+    # насколько похожи их эмбеддинги.
+    STORY_CLUSTER_MAX_TIME_GAP_HOURS: int = Field(default=72, ge=1, le=24 * 30)
+
     # Скачивание+извлечение текста статей теперь ограничено семафором
     INGESTION_DOWNLOAD_CONCURRENCY: int = Field(default=10, ge=1, le=50)
     # Статьи короче этого отбрасываются
