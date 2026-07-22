@@ -105,15 +105,22 @@ def test_story_summarization_skips_single_article_clusters(monkeypatch) -> None:
 async def test_ingestion_translates_foreign_article_before_saving(monkeypatch) -> None:
     saved = []
     cached_urls = []
+    quality_samples_added = []
 
     class FakeDb:
         def add(self, article):
             saved.append(article)
 
+        def add_all(self, items):
+            quality_samples_added.extend(items)
+
         def refresh(self, article):
             article.id = 42
 
         def rollback(self):
+            pass
+
+        def commit(self):
             pass
 
     class FakeRepository:
@@ -170,6 +177,11 @@ async def test_ingestion_translates_foreign_article_before_saving(monkeypatch) -
     assert saved[0].summary == "ИИ подготовил краткое содержание переведённой статьи для карточки."
     assert saved[0].summary_generated_by == "ai"
     assert cached_urls == ["https://example.fr/news"]
+    # Реальный ingestion-прогон должен сам, без отдельного ручного теста,
+    # записать сэмпл качества для этой статьи (домен + успешный исход).
+    assert len(quality_samples_added) == 1
+    assert quality_samples_added[0].domain == "example.fr"
+    assert quality_samples_added[0].outcome == "ok"
 
 
 @pytest.mark.asyncio

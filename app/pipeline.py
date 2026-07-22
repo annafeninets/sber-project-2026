@@ -23,6 +23,7 @@ from app.core.enums import GENERIC_SEARCH_SOURCE_TYPES
 from app.core.models import StoryUpdate
 from app.core.schemas import StoryBase
 from app.discovery.clients.service import DiscoveryService
+from app.discovery.domains import domain_of
 from app.ingestion.pipeline import process_articles
 from app.opencode_runner import (
     OpenCodeError,
@@ -35,7 +36,9 @@ from app.processing.embeddings import embedding_model
 from app.schemas import Article, SummarizeNewsRequest
 from app.storage.postgres import get_db
 from app.storage.qdrant import qdrant_client
+from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
+from app.storage.repositories.source_quality_repository import SourceQualityRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
 
@@ -107,6 +110,7 @@ async def run_discovery_cycle(
     stories = story_builder.build_stories(indexed_articles) if indexed_articles else []
     saved_story_ids = _persist_stories(stories, topic_id=topic_id, topic_label=query)
     _update_article_importance(saved_story_ids)
+    await asyncio.to_thread(_check_source_quality)
 
     story_ids_to_summarize = list(saved_story_ids)
     if summarize and topic_id:
@@ -315,6 +319,7 @@ def _update_article_importance(story_ids: list[int]) -> None:
     """
     if not story_ids:
         return
+    allowlist = settings.source_domain_allowlist_set
     with get_db() as db:
         repository = StoryRepository(db)
         for story_id in story_ids:
@@ -329,9 +334,69 @@ def _update_article_importance(story_ids: list[int]) -> None:
             if known_source_types and all(st in GENERIC_SEARCH_SOURCE_TYPES for st in known_source_types):
                 importance = min(importance, 0.35)
 
+            # если историю подтвердил хотя бы один домен из SOURCE_DOMAIN_ALLOWLIST —
+            # небольшой прямой бонус, независимо от того, какой discovery-источник его нашёл
+            if allowlist and any(domain_of(article.url) in allowlist for article in story.articles if article.url):
+                importance = min(1.0, round(importance + 0.15, 3))
+
             for article in story.articles:
                 article.importance_score = max(article.importance_score or 0.0, importance)
         db.commit()
+
+
+def _check_source_quality() -> None:
+    """
+    Проверяет накопленную (реальную, из production ingestion-прогонов, а не
+    ручного tests/test_source_quality.py) статистику качества источников и
+    доменов за последние settings.SOURCE_QUALITY_LOOKBACK_DAYS дней и логирует
+    WARNING для тех, чей extraction_success_rate ниже
+    settings.SOURCE_QUALITY_MIN_SUCCESS_RATE — тот же порог (по умолчанию
+    30%) и стиль сообщения, что и "ВНИМАНИЕ: ..." в ручном тесте, чтобы оба
+    сигнала читались одинаково.
+
+    Throttled Redis-локом (SOURCE_QUALITY_CHECK_COOLDOWN_HOURS): вызывается
+    из run_discovery_cycle на каждом прогоне, но сама проверка выполняется не
+    чаще раза в сутки — иначе каждый обычный прогон discovery заново
+    пересчитывал бы и логировал одно и то же о давно известных проблемных
+    источниках.
+    """
+    if not settings.SOURCE_QUALITY_CHECK_ENABLED:
+        return
+    if not redis_client.try_acquire_quality_check_lock(settings.SOURCE_QUALITY_CHECK_COOLDOWN_HOURS * 3600):
+        return
+
+    try:
+        with get_db() as db:
+            repo = SourceQualityRepository(db)
+            domain_stats = repo.list_domain_stats(
+                days=settings.SOURCE_QUALITY_LOOKBACK_DAYS,
+                min_samples=settings.SOURCE_QUALITY_MIN_SAMPLES,
+            )
+            source_type_stats = repo.list_source_type_stats(
+                days=settings.SOURCE_QUALITY_LOOKBACK_DAYS,
+                min_samples=settings.SOURCE_QUALITY_MIN_SAMPLES,
+            )
+    except Exception as exc:
+        logger.warning(f"Could not evaluate source quality stats: {exc}")
+        return
+
+    window = settings.SOURCE_QUALITY_LOOKBACK_DAYS
+    for stat in domain_stats:
+        rate = stat.extraction_success_rate
+        if rate is not None and rate < settings.SOURCE_QUALITY_MIN_SUCCESS_RATE:
+            logger.warning(
+                f"ВНИМАНИЕ: домен {stat.key} — только {rate * 100:.0f}% статей за последние {window} дн. "
+                f"дали содержательный текст ({stat.fetched} сэмплов). Кандидат на SOURCE_DOMAIN_DENYLIST."
+            )
+
+    for stat in source_type_stats:
+        rate = stat.extraction_success_rate
+        if rate is not None and rate < settings.SOURCE_QUALITY_MIN_SUCCESS_RATE:
+            logger.warning(
+                f"ВНИМАНИЕ: источник {stat.key} — только {rate * 100:.0f}% статей за последние {window} дн. "
+                f"дали содержательный текст ({stat.fetched} сэмплов). "
+                "Кандидат на понижение веса (GENERIC_SEARCH_SOURCE_TYPES)."
+            )
 
 
 def _backfill_ai_summaries(topic_id: int, limit: int) -> int:
