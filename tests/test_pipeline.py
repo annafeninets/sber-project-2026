@@ -235,6 +235,7 @@ async def test_discovery_links_new_and_existing_articles_before_indexing(monkeyp
     monkeypatch.setattr(pipeline.story_builder, "build_stories", lambda articles: [])
     monkeypatch.setattr(pipeline, "_persist_stories", lambda stories, topic_id=None, topic_label=None: [])
     monkeypatch.setattr(pipeline, "_backfill_ai_summaries", lambda topic_id, limit: 0)
+    monkeypatch.setattr(pipeline, "_check_source_quality", lambda: None)
 
     result = await pipeline.run_discovery_cycle(query="demo", topic_id=7, summarize=False)
 

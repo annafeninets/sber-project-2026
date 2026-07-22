@@ -145,3 +145,53 @@ def test_relevance_filter_does_not_drop_everything_for_a_short_query(monkeypatch
     result = _filter_by_relevance(articles, "AI")
 
     assert {article["url"] for article in result} == {"a", "b"}
+
+
+def test_is_clickbait_title_flags_known_patterns() -> None:
+    from app.discovery.clickbait import is_clickbait_title
+
+    assert is_clickbait_title("ШОК: вы не поверите, что произошло дальше!!!")
+    assert is_clickbait_title("You won't believe what happened next")
+    assert is_clickbait_title("ЭТО ЗАГОЛОВОК ПОЛНОСТЬЮ КАПСЛОКОМ И БЕЗ СМЫСЛА")
+    assert is_clickbait_title("Что???")
+    assert not is_clickbait_title("OpenAI выпустила новую модель GPT-6")
+    assert not is_clickbait_title(None)
+    assert not is_clickbait_title("")
+
+
+def test_find_templated_domains_flags_repeated_title_structure() -> None:
+    from app.discovery.clickbait import find_templated_domains
+
+    titles_by_domain = {
+        "marketbeat.example": [
+            "Acme Corporation Inc to Release Quarterly Earnings Results on Tuesday Morning",
+            "Globex Corporation Inc to Release Quarterly Earnings Results on Tuesday Morning",
+            "Initech Corporation Inc to Release Quarterly Earnings Results on Tuesday Morning",
+            "Umbrella Corporation Inc to Release Quarterly Earnings Results on Wednesday Morning",
+        ],
+        "real-news.example": [
+            "OpenAI выпустила новую модель GPT-6",
+            "Центробанк повысил ключевую ставку",
+            "В Москве прошёл митинг за экологию",
+            "Учёные нашли новый вид бабочек в Амазонии",
+        ],
+    }
+
+    result = find_templated_domains(titles_by_domain, min_articles=4, min_similarity=0.55)
+
+    assert result == {"marketbeat.example"}
+
+
+def test_find_templated_domains_ignores_domains_below_min_articles() -> None:
+    from app.discovery.clickbait import find_templated_domains
+
+    titles_by_domain = {
+        "marketbeat.example": [
+            "Acme Corp to release earnings on Tuesday",
+            "Globex Inc to release earnings on Tuesday",
+        ],
+    }
+
+    result = find_templated_domains(titles_by_domain, min_articles=4, min_similarity=0.55)
+
+    assert result == set()

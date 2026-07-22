@@ -3,6 +3,7 @@ import asyncio
 from app.config.logging import logger
 from app.config.settings import settings
 from app.core.enums import GENERIC_SEARCH_SOURCE_TYPES
+from app.discovery.clickbait import find_templated_domains, group_titles_by_domain, is_clickbait_title
 from app.discovery.clients.currents import currents
 from app.discovery.clients.mediacloud_source import mediacloud_service
 from app.discovery.clients.miniflux import miniflux_service
@@ -137,6 +138,28 @@ class DiscoveryService:
                 f"Source {source_name} contributed {added} unique articles"
                 f" (total fetched: {len(articles)}{denied_note})"
             )
+
+        if settings.CLICKBAIT_TITLE_FILTER_ENABLED:
+            kept, dropped_count = [], 0
+            for article in all_articles:
+                if is_clickbait_title(article.get("title")):
+                    dropped_count += 1
+                else:
+                    kept.append(article)
+            if dropped_count:
+                logger.info(f"Clickbait title filter dropped {dropped_count} article(s)")
+            all_articles = kept
+
+        if settings.TEMPLATE_SPAM_FILTER_ENABLED:
+            titles_by_domain = group_titles_by_domain(all_articles, domain_of)
+            templated_domains = find_templated_domains(
+                titles_by_domain,
+                min_articles=settings.TEMPLATE_SPAM_MIN_ARTICLES,
+                min_similarity=settings.TEMPLATE_SPAM_MIN_SIMILARITY,
+            )
+            if templated_domains:
+                logger.info(f"Template-spam filter dropped domain(s): {', '.join(sorted(templated_domains))}")
+                all_articles = [a for a in all_articles if domain_of(a.get("url", "")) not in templated_domains]
 
         if query and settings.RELEVANCE_FILTER_ENABLED:
             all_articles = await asyncio.to_thread(_filter_by_relevance, all_articles, query)

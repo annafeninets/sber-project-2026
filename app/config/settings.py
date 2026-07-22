@@ -91,6 +91,17 @@ class Settings(BaseSettings):
     RELEVANCE_FILTER_ENABLED: bool = True
     RELEVANCE_MIN_SIMILARITY: float = Field(default=0.28, ge=0.0, le=1.0)
 
+    # Кликбейт/спам-эвристики по заголовку — дешёвая regex-проверка на этапе
+    # discovery, до скачивания. В отличие от relevance-фильтра выше,
+    # применяется ко всем источникам.
+    CLICKBAIT_TITLE_FILTER_ENABLED: bool = True
+    # Шаблонный спам одного домена в одном прогоне — паттерн вроде
+    # marketbeat.com: "X to release earnings on Tuesday" под разные компании
+    # разом.обнаружение: домен приносит в этом прогоне много статей с почти одинаковой структурой заголовка.
+    TEMPLATE_SPAM_FILTER_ENABLED: bool = True
+    TEMPLATE_SPAM_MIN_ARTICLES: int = Field(default=4, ge=2, le=50)
+    TEMPLATE_SPAM_MIN_SIMILARITY: float = Field(default=0.55, ge=0.0, le=1.0)
+
     # Персистентная статистика качества источников/доменов копится сама на каждом обычном
     # ingestion-прогоне, а не только через ручной tests/test_source_quality.py.
     SOURCE_QUALITY_TRACKING_ENABLED: bool = True
