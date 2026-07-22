@@ -20,6 +20,14 @@ class EmbeddingModel:
         logger.info("Embedding model loaded successfully")
         return self.model
 
+    def get_sentence_transformer(self) -> SentenceTransformer:
+        """
+        Доступ к уже загруженной модели для переиспользования сторонними
+        библиотеками, которые сами не хотят возиться с
+        нашим кэшем в Redis — так BGE-M3 не грузится в память дважды.
+        """
+        return self._get_model()
+
     def get_embedding(self, text: str) -> list[float]:
         """Get embedding with Redis cache"""
         return self.get_embeddings([text])[0]
@@ -56,7 +64,7 @@ class EmbeddingModel:
                     pending_texts,
                     batch_size=min(8, len(pending_texts)),
                     normalize_embeddings=True,
-                ).tolist()
+                ).tolist() # type: ignore
             for index, text_hash, embedding in zip(pending_indices, pending_hashes, encoded, strict=True):
                 if len(embedding) != settings.EMBEDDING_DIMENSION:
                     raise ValueError(
@@ -66,6 +74,5 @@ class EmbeddingModel:
                 redis_client.cache_embedding(text_hash, embedding)
 
         return [embedding if embedding is not None else list(zero) for embedding in results]
-
 
 embedding_model = EmbeddingModel()
