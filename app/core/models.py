@@ -179,3 +179,24 @@ class UserRead(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
     article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True)
     read_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class SourceQualitySample(Base):
+    """
+    Один экземпляр реальной попытки извлечь текст статьи в продакшен-пайплайне
+    ingestion. Копится сама по себе на
+    каждом обычном discovery-прогоне, так что кандидаты в
+    SOURCE_DOMAIN_DENYLIST (по domain) или на понижение веса source_type
+    видны по агрегату за последние N дней, а не только когда
+    кто-то вручную запустил интеграционный тест.
+    """
+
+    __tablename__ = "source_quality_samples"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    source_type: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)
+    domain: Mapped[str] = mapped_column(String(255), index=True)
+    outcome: Mapped[str] = mapped_column(String(20))
+    text_length: Mapped[int] = mapped_column(Integer, default=0)
+    language_unknown: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
