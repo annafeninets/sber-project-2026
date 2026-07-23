@@ -33,11 +33,13 @@ from app.opencode_runner import (
 from app.processing import story_linker
 from app.processing.clustering import story_builder
 from app.processing.embeddings import embedding_model
+from app.processing.story_topics import classify_story_topics
 from app.schemas import Article, SummarizeNewsRequest
 from app.storage.postgres import get_db
 from app.storage.qdrant import qdrant_client
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
+from app.storage.repositories.canonical_topic_repository import CanonicalTopicRepository
 from app.storage.repositories.source_quality_repository import SourceQualityRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
@@ -110,6 +112,7 @@ async def run_discovery_cycle(
     stories = story_builder.build_stories(indexed_articles) if indexed_articles else []
     saved_story_ids = _persist_stories(stories, topic_id=topic_id, topic_label=query)
     _update_article_importance(saved_story_ids)
+    await asyncio.to_thread(_tag_story_topics, saved_story_ids)
     await asyncio.to_thread(_check_source_quality)
 
     story_ids_to_summarize = list(saved_story_ids)
@@ -309,6 +312,34 @@ def _persist_stories(
 
     logger.info(f"Persisted {len(saved_ids)} stories to Postgres")
     return saved_ids
+
+
+def _tag_story_topics(story_ids: list[int]) -> None:
+    """
+    Мульти-лейбл разметка Story фиксированным справочником canonical_topics.
+
+    В отличие от _summarize_stories, здесь берётся содержимое всей истории
+    целиком (заголовок Story + заголовки до 10 её статей), а не только
+    последний батч — тема, которую освещает событие, не должна "теряться"
+    из-за того, что предыдущее обновление уже прочитано пользователем.
+
+    Полностью пересчитывает теги при каждом вызове (set_story_topics
+    заменяет, не накапливает) — так тег снимается сам, если тема Story
+    сместилась по мере поступления новых статей.
+    """
+    if not story_ids:
+        return
+    with get_db() as db:
+        story_repo = StoryRepository(db)
+        topic_repo = CanonicalTopicRepository(db)
+        for story_id in story_ids:
+            story = story_repo.get_by_id(story_id)
+            if not story or not story.articles:
+                continue
+            sample_parts = [story.title or ""] + [article.title or "" for article in story.articles[:10]]
+            sample = ". ".join(part for part in sample_parts if part)[:3000]
+            scored = classify_story_topics(sample, title=story.title or "")
+            topic_repo.set_story_topics(story_id, scored)
 
 
 def _update_article_importance(story_ids: list[int]) -> None:

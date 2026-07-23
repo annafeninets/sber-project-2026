@@ -60,6 +60,7 @@ class Story(Base):
     updates: Mapped[list["StoryUpdate"]] = relationship(
         "StoryUpdate", back_populates="story", cascade="all, delete-orphan", order_by="StoryUpdate.id"
     )
+    canonical_topics: Mapped[list["CanonicalTopic"]] = relationship("CanonicalTopic", secondary="story_topics")
 
 
 class StoryArticle(Base):
@@ -244,3 +245,34 @@ class UserAction(Base):
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class CanonicalTopic(Base):
+    """
+    Фиксированный справочник тем (не генерируется LLM, не растёт сам по
+    себе) — LLM/классификатор выбирает теги из этого списка для Story, а не
+    придумывает новые. Отдельно от app.core.models.Topic — тот описывает
+    пользовательский discovery-запрос ("что искать"), это — таксономию для
+    разметки уже найденных Story ("к какой теме относится") и персонального
+    фильтра ленты. Сюда же в будущем лягут user-defined "custom_topics".
+    """
+
+    __tablename__ = "canonical_topics"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    slug: Mapped[str] = mapped_column(String(50), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(100))
+    is_system: Mapped[bool] = mapped_column(Boolean, default=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class StoryTopic(Base):
+    """Мульти-лейбл разметка: одна Story может относиться к нескольким CanonicalTopic сразу."""
+
+    __tablename__ = "story_topics"
+
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id", ondelete="CASCADE"), primary_key=True)
+    canonical_topic_id: Mapped[int] = mapped_column(
+        ForeignKey("canonical_topics.id", ondelete="CASCADE"), primary_key=True
+    )
+    similarity: Mapped[float] = mapped_column(Float, default=0.0)
