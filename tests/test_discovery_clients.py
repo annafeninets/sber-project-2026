@@ -175,6 +175,110 @@ def test_relevance_filter_does_not_drop_everything_for_a_short_query(monkeypatch
     assert {article["url"] for article in result} == {"a", "b"}
 
 
+class _FakeHttpResponse:
+    def __init__(self, status_code: int, payload: dict):
+        self.status_code = status_code
+        self._payload = payload
+        self.text = str(payload)
+
+    def json(self):
+        return self._payload
+
+
+class _FakeHttpClient:
+    def __init__(self, response: _FakeHttpResponse):
+        self._response = response
+        self.last_call: dict | None = None
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *args):
+        return None
+
+    async def get(self, url, **kwargs):
+        self.last_call = {"url": url, **kwargs}
+        return self._response
+
+    async def post(self, url, **kwargs):
+        self.last_call = {"url": url, **kwargs}
+        return self._response
+
+
+@pytest.mark.asyncio
+async def test_brave_client_fetches_and_tags_source_type(monkeypatch) -> None:
+    from app.discovery.clients import brave as brave_module
+
+    fake_response = _FakeHttpResponse(
+        200,
+        {"web": {"results": [{"title": "Заголовок", "url": "https://example.com/a", "description": "Описание"}]}},
+    )
+    fake_client = _FakeHttpClient(fake_response)
+    monkeypatch.setattr(brave_module.httpx, "AsyncClient", lambda **kwargs: fake_client)
+    monkeypatch.setattr(brave_module.brave, "api_key", "test-key")
+
+    articles = await brave_module.brave.fetch(query="искусственный интеллект", limit=10)
+
+    assert articles == [
+        {
+            "title": "Заголовок",
+            "url": "https://example.com/a",
+            "text": "Описание",
+            "source": "Brave Search",
+            "published_date": None,
+            "source_type": "brave",
+        }
+    ]
+    assert fake_client.last_call["headers"]["X-Subscription-Token"] == "test-key"
+
+
+@pytest.mark.asyncio
+async def test_brave_client_returns_empty_without_query(monkeypatch) -> None:
+    from app.discovery.clients import brave as brave_module
+
+    monkeypatch.setattr(brave_module.brave, "api_key", "test-key")
+
+    assert await brave_module.brave.fetch(query=None) == []
+
+
+@pytest.mark.asyncio
+async def test_brave_client_returns_empty_without_api_key(monkeypatch) -> None:
+    from app.discovery.clients import brave as brave_module
+
+    monkeypatch.setattr(brave_module.brave, "api_key", None)
+
+    assert await brave_module.brave.fetch(query="test") == []
+
+
+@pytest.mark.asyncio
+async def test_tavily_and_serper_tag_source_type(monkeypatch) -> None:
+    """
+    Регрессионный тест: раньше ни tavily.py, ни serper.py не проставляли
+    source_type в возвращаемых статьях вообще - из-за этого
+    GENERIC_SEARCH_SOURCE_TYPES-фильтрация (relevance-фильтр, понижение веса
+    в _update_article_importance) молча не применялась к этим двум
+    источникам - именно для них и строился relevance-фильтр.
+    """
+    from app.discovery.clients import serper as serper_module
+    from app.discovery.clients import tavily as tavily_module
+
+    tavily_response = _FakeHttpResponse(
+        200, {"results": [{"title": "Заголовок", "url": "https://example.com/t", "content": "Текст"}]}
+    )
+    monkeypatch.setattr(tavily_module.httpx, "AsyncClient", lambda **kwargs: _FakeHttpClient(tavily_response))
+    monkeypatch.setattr(tavily_module.tavily, "api_key", "test-key")
+    tavily_articles = await tavily_module.tavily.fetch(query="ии", limit=5)
+    assert tavily_articles[0]["source_type"] == "tavily"
+
+    serper_response = _FakeHttpResponse(
+        200, {"organic": [{"title": "Заголовок", "link": "https://example.com/s", "snippet": "Текст"}]}
+    )
+    monkeypatch.setattr(serper_module.httpx, "AsyncClient", lambda **kwargs: _FakeHttpClient(serper_response))
+    monkeypatch.setattr(serper_module.serper, "api_key", "test-key")
+    serper_articles = await serper_module.serper.fetch(query="ии", limit=5)
+    assert serper_articles[0]["source_type"] == "serper"
+
+
 def test_is_clickbait_title_flags_known_patterns() -> None:
     from app.discovery.clickbait import is_clickbait_title
 

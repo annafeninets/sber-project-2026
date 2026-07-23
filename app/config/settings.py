@@ -34,6 +34,7 @@ class Settings(BaseSettings):
 
     TAVILY_API_KEY: str | None = None
     SERPER_API_KEY: str | None = None
+    BRAVE_API_KEY: str | None = None
     THENEWSAPI_KEY: str | None = None
     SEARCHAPI_API_KEY: str | None = None
     MINIFLUX_BASE_URL: str | None = None
@@ -92,7 +93,7 @@ class Settings(BaseSettings):
     # discovery-источник их вернул (в т.ч. общие веб-поисковики). Не отменяет
     # понижение веса generic-поиска само по себе.
     SOURCE_DOMAIN_ALLOWLIST: str = ""
-    # SearchApi/Tavily/Serper — общие веб-поисковики: находят что угодно
+    # SearchApi/Tavily/Serper/Brave — общие веб-поисковики: находят что угодно
     # похожее на запрос по ключевым словам, включая тематически далёкие
     # статьи. Фильтруются по косинусной близости эмбеддинга query к
     # эмбеддингу title+description статьи, до скачивания/извлечения полного

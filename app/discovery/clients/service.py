@@ -4,6 +4,7 @@ from app.config.logging import logger
 from app.config.settings import settings
 from app.core.enums import GENERIC_SEARCH_SOURCE_TYPES
 from app.discovery.clickbait import find_templated_domains, group_titles_by_domain, is_clickbait_title
+from app.discovery.clients.brave import brave
 from app.discovery.clients.currents import currents
 from app.discovery.clients.mediacloud_source import mediacloud_service
 from app.discovery.clients.miniflux import miniflux_service
@@ -21,7 +22,7 @@ SOURCE_TIMEOUT_SECONDS = 30
 
 def _filter_by_relevance(articles: list[dict], query: str) -> list[dict]:
     """
-    Отсекает статьи от общих веб-поисковиков (SearchApi/Tavily/Serper),
+    Отсекает статьи от общих веб-поисковиков (SearchApi/Tavily/Serper/Brave),
     у которых эмбеддинг title+description слабо похож на эмбеддинг query —
     эти источники ищут по ключевым словам без гарантии реальной
     тематической близости и были основным источником "странных" статей в
@@ -85,6 +86,7 @@ class DiscoveryService:
             searchapi,
             tavily,
             serper,
+            brave,
             thenewsapi,
             currents,
             mediacloud_service,
@@ -96,7 +98,7 @@ class DiscoveryService:
         Централизованная точка входа в discovery.
 
         query=None  -> "фоновый" режим: только источники-фиды отдают последние
-                        новости, поисковые движки (SearchApi/Tavily/Serper) себя
+                        новости, поисковые движки (SearchApi/Tavily/Serper/Brave) себя
                         пропускают, MediaCloud использует wildcard "*".
         query="..." -> целевой поиск по теме/запросу: поисковые движки реально
                         ищут по нему, фиды по-прежнему просто отдают последнее.
