@@ -35,6 +35,7 @@ class Settings(BaseSettings):
     TAVILY_API_KEY: str | None = None
     SERPER_API_KEY: str | None = None
     BRAVE_API_KEY: str | None = None
+    YOU_API_KEY: str | None = None
     THENEWSAPI_KEY: str | None = None
     SEARCHAPI_API_KEY: str | None = None
     MINIFLUX_BASE_URL: str | None = None

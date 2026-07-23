@@ -13,6 +13,7 @@ from app.discovery.clients.searchapi import searchapi
 from app.discovery.clients.serper import serper
 from app.discovery.clients.tavily import tavily
 from app.discovery.clients.thenewsapi import thenewsapi
+from app.discovery.clients.you import you
 from app.discovery.domains import domain_of
 from app.processing.embeddings import embedding_model
 from app.storage.redis import redis_client
@@ -91,6 +92,7 @@ class DiscoveryService:
             currents,
             mediacloud_service,
             miniflux_service,
+            you,
         ]
 
     async def discover(self, query: str | None = None, limit: int = 200) -> list[dict]:

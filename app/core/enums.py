@@ -16,6 +16,7 @@ class SourceType(StrEnum):
     SEARCHAPI = "searchapi"
     TAVILY = "tavily"
     BRAVE = "brave"
+    YOU = "you"
     THNEWSAPI = "thenewsapi"
     MINIFLUX = "miniflux"
     CURRENTS = "currents"
@@ -24,5 +25,5 @@ class SourceType(StrEnum):
 # Делаем так, чтобы история, подтверждённая только общим веб-поиском, не получала такой же вес,
 # как история, подтверждённая хотя бы одним настоящим новостным источником.
 GENERIC_SEARCH_SOURCE_TYPES: frozenset[SourceType] = frozenset(
-    {SourceType.SERPER, SourceType.SEARCHAPI, SourceType.TAVILY, SourceType.BRAVE}
+    {SourceType.SERPER, SourceType.SEARCHAPI, SourceType.TAVILY, SourceType.BRAVE, SourceType.YOU}
 )
