@@ -14,6 +14,7 @@ from app.discovery.clients.tavily import tavily
 from app.discovery.clients.thenewsapi import thenewsapi
 from app.discovery.domains import domain_of
 from app.processing.embeddings import embedding_model
+from app.storage.redis import redis_client
 
 SOURCE_TIMEOUT_SECONDS = 30
 
@@ -118,6 +119,14 @@ class DiscoveryService:
 
         fetched = await asyncio.gather(*(fetch_source(source) for source in self.sources))
         denylist = settings.source_domain_denylist_set
+        if settings.SOURCE_QUALITY_AUTO_ACTION_ENABLED:
+            # Домены, автоматически выявленные _check_source_quality как
+            # устойчиво плохо извлекающиеся — временные,
+            # с TTL.
+            # Без этого объединения авто-denylist только логировался бы и
+            # писался в Redis, но статьи с этих доменов продолжали бы
+            # доходить до скачивания.
+            denylist = denylist | redis_client.get_auto_denylisted_domains()
         all_articles = []
         seen_urls = set()
         for source_name, articles in fetched:

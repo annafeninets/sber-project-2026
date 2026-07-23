@@ -64,6 +64,34 @@ def test_bing_news_redirect_is_unwrapped() -> None:
 
 
 @pytest.mark.asyncio
+async def test_discover_merges_static_and_auto_denylist_when_auto_action_enabled(monkeypatch) -> None:
+    class FakeSource:
+        source_type = "tavily"
+
+        async def fetch(self, query=None, limit=35):
+            return [
+                {"url": "https://static-bad.example/a", "title": "A"},
+                {"url": "https://auto-bad.example/b", "title": "B"},
+                {"url": "https://good.example/c", "title": "C"},
+            ]
+
+    discovery = DiscoveryService.__new__(DiscoveryService)
+    discovery.sources = [FakeSource()]
+    monkeypatch.setattr(service.settings, "SOURCE_DOMAIN_DENYLIST", "static-bad.example")
+    monkeypatch.setattr(service.settings, "CLICKBAIT_TITLE_FILTER_ENABLED", False)
+    monkeypatch.setattr(service.settings, "TEMPLATE_SPAM_FILTER_ENABLED", False)
+
+    monkeypatch.setattr(service.settings, "SOURCE_QUALITY_AUTO_ACTION_ENABLED", False)
+    monkeypatch.setattr(service.redis_client, "get_auto_denylisted_domains", lambda: {"auto-bad.example"})
+    without_auto_action = await discovery.discover(limit=5)
+    assert {a["url"] for a in without_auto_action} == {"https://auto-bad.example/b", "https://good.example/c"}
+
+    monkeypatch.setattr(service.settings, "SOURCE_QUALITY_AUTO_ACTION_ENABLED", True)
+    with_auto_action = await discovery.discover(limit=5)
+    assert {a["url"] for a in with_auto_action} == {"https://good.example/c"}
+
+
+@pytest.mark.asyncio
 async def test_rss_client_uses_multilingual_query_specific_news_feeds(monkeypatch) -> None:
     requested_urls = []
 

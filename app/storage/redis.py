@@ -104,5 +104,42 @@ class RedisClient:
     def try_acquire_quality_check_lock(self, ttl: int) -> bool:
         return bool(self.client.set("source-quality-check:lock", "1", nx=True, ex=ttl))
 
+    # Авто-действие по накопленной статистике качества источников — временное, TTL'd
+    # Каждый вызов полностью заменяет набор (не накапливает поверх старого):
+    # _check_source_quality пересчитывает актуальные проблемные домены/типы
+    # с нуля на каждой проверке, так что запись всегда отражает текущую
+    # картину, а не историю всех, что когда-либо были плохими.
+    def set_auto_denylisted_domains(self, domains: set[str], ttl: int) -> None:
+        key = "source-quality:auto-denylist"
+        if not domains:
+            self.client.delete(key)
+            return
+        self.client.set(key, json.dumps(sorted(domains)), ex=ttl)
+
+    def get_auto_denylisted_domains(self) -> set[str]:
+        data = self.client.get("source-quality:auto-denylist")
+        return set(json.loads(cast(str, data))) if data else set()
+
+    def set_auto_demoted_source_types(self, source_types: set[str], ttl: int) -> None:
+        key = "source-quality:auto-demoted-source-types"
+        if not source_types:
+            self.client.delete(key)
+            return
+        self.client.set(key, json.dumps(sorted(source_types)), ex=ttl)
+
+    def get_auto_demoted_source_types(self) -> set[str]:
+        data = self.client.get("source-quality:auto-demoted-source-types")
+        return set(json.loads(cast(str, data))) if data else set()
+
+    # Статус фоновой задачи POST /discovery/search — на Redis, а не в памяти
+    # процесса: переживает рестарт uvicorn и работает одинаково независимо от
+    # того, какой воркер принял исходный запрос, а какой — опрос статуса.
+    def set_task_status(self, task_id: str, payload: dict[str, Any], ttl: int) -> None:
+        self.client.set(f"discovery-search-task:{task_id}", json.dumps(payload, cls=DateTimeEncoder), ex=ttl)
+
+    def get_task_status(self, task_id: str) -> dict[str, Any] | None:
+        data = self.client.get(f"discovery-search-task:{task_id}")
+        return json.loads(cast(str, data)) if data else None
+
 
 redis_client = RedisClient()
