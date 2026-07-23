@@ -139,6 +139,20 @@ class Settings(BaseSettings):
     # обычный прогон discovery заново логировал бы то же самое об одних и тех
     # же давно известных проблемных источниках.
     SOURCE_QUALITY_CHECK_COOLDOWN_HOURS: int = Field(default=24, ge=1, le=168)
+    # Автоматическое, временное применение
+    # результата проверки: домены/source_type ниже SOURCE_QUALITY_MIN_SUCCESS_RATE
+    # реально исключаются/понижаются в весе, а не только логируются WARNING'ом.
+    # Выключено по умолчанию.
+    SOURCE_QUALITY_AUTO_ACTION_ENABLED: bool = False
+    # Хранится в Redis с этим TTL. Каждый повторный запуск _check_source_quality,
+    # подтвердивший проблему, обновляет TTL заново (полная перезапись набора,
+    # не накопление) — поэтому действие держится ровно пока проблема
+    # продолжает подтверждаться на очередной проверке, и само истекает
+    # максимум через это время после последнего подтверждения, если качество
+    # незаметно восстановилось, а перепроверка почему-то не запускалась.
+    SOURCE_QUALITY_AUTO_ACTION_TTL_HOURS: int = Field(default=72, ge=1, le=24 * 30)
+    # TTL записи статуса фоновой задачи POST /discovery/search в Redis
+    DISCOVERY_SEARCH_TASK_TTL_SECONDS: int = Field(default=3600, ge=60, le=86400)
 
     @model_validator(mode="after")
     def validate_production_secrets(self):

@@ -241,3 +241,40 @@ async def test_discovery_links_new_and_existing_articles_before_indexing(monkeyp
 
     assert result["matched_articles"] == 2
     assert set(links) == {(7, 10), (7, 20)}
+
+def test_update_article_importance_respects_auto_demoted_source_types(monkeypatch) -> None:
+    """
+    Обычный "живой" (не generic-search) source_type, автоматически внесённый
+    в auto-demote _check_source_quality'ем, должен получить тот же потолок
+    важности 0.35, что и статические GENERIC_SEARCH_SOURCE_TYPES — но только
+    когда SOURCE_QUALITY_AUTO_ACTION_ENABLED включён.
+    """
+    article_a = SimpleNamespace(
+        source="Example A", source_type="thenewsapi", url="https://not-a-real-domain.invalid/a", importance_score=0.0
+    )
+    article_b = SimpleNamespace(
+        source="Example B", source_type="thenewsapi", url="https://not-a-real-domain.invalid/b", importance_score=0.0
+    )
+    story = SimpleNamespace(id=1, articles=[article_a, article_b])
+
+    class FakeStoryRepository:
+        def __init__(self, db):
+            pass
+
+        def get_by_id(self, story_id):
+            return story if story_id == 1 else None
+
+    monkeypatch.setattr(pipeline, "StoryRepository", FakeStoryRepository)
+    monkeypatch.setattr(pipeline, "get_db", lambda: nullcontext(SimpleNamespace(commit=lambda: None)))
+    monkeypatch.setattr(pipeline.settings, "SOURCE_DOMAIN_ALLOWLIST", "")
+
+    monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_AUTO_ACTION_ENABLED", False)
+    monkeypatch.setattr(pipeline.redis_client, "get_auto_demoted_source_types", lambda: {"thenewsapi"})
+    pipeline._update_article_importance([1])
+    assert article_a.importance_score > 0.35  # auto-action выключен — потолок не применяется
+
+    article_a.importance_score = 0.0
+    article_b.importance_score = 0.0
+    monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_AUTO_ACTION_ENABLED", True)
+    pipeline._update_article_importance([1])
+    assert article_a.importance_score <= 0.35

@@ -320,6 +320,9 @@ def _update_article_importance(story_ids: list[int]) -> None:
     if not story_ids:
         return
     allowlist = settings.source_domain_allowlist_set
+    demoted_source_types: set[str] = set(GENERIC_SEARCH_SOURCE_TYPES)
+    if settings.SOURCE_QUALITY_AUTO_ACTION_ENABLED:
+        demoted_source_types |= redis_client.get_auto_demoted_source_types()
     with get_db() as db:
         repository = StoryRepository(db)
         for story_id in story_ids:
@@ -331,7 +334,7 @@ def _update_article_importance(story_ids: list[int]) -> None:
             source_score = min(len(sources), 6) * 0.10
             importance = min(1.0, round(0.12 + coverage_score + source_score, 3))
             known_source_types = [a.source_type for a in story.articles if a.source_type]
-            if known_source_types and all(st in GENERIC_SEARCH_SOURCE_TYPES for st in known_source_types):
+            if known_source_types and all(st in demoted_source_types for st in known_source_types):
                 importance = min(importance, 0.35)
 
             # если историю подтвердил хотя бы один домен из SOURCE_DOMAIN_ALLOWLIST —
@@ -353,6 +356,12 @@ def _check_source_quality() -> None:
     settings.SOURCE_QUALITY_MIN_SUCCESS_RATE — тот же порог (по умолчанию
     30%) и стиль сообщения, что и "ВНИМАНИЕ: ..." в ручном тесте, чтобы оба
     сигнала читались одинаково.
+
+    Если settings.SOURCE_QUALITY_AUTO_ACTION_ENABLED — вдобавок к логированию
+    реально применяет результат: домены уходят во временный auto-denylist
+    (Redis, TTL), source_type — во временный auto-demote (тот же эффект, что
+    и статический GENERIC_SEARCH_SOURCE_TYPES, только динамический). Раньше почитать WARNING и вручную
+    поправить .env; теперь можно включить полную автоматизацию.
 
     Throttled Redis-локом (SOURCE_QUALITY_CHECK_COOLDOWN_HOURS): вызывается
     из run_discovery_cycle на каждом прогоне, но сама проверка выполняется не
@@ -381,6 +390,7 @@ def _check_source_quality() -> None:
         return
 
     window = settings.SOURCE_QUALITY_LOOKBACK_DAYS
+    bad_domains: set[str] = set()
     for stat in domain_stats:
         rate = stat.extraction_success_rate
         if rate is not None and rate < settings.SOURCE_QUALITY_MIN_SUCCESS_RATE:
@@ -388,7 +398,9 @@ def _check_source_quality() -> None:
                 f"ВНИМАНИЕ: домен {stat.key} — только {rate * 100:.0f}% статей за последние {window} дн. "
                 f"дали содержательный текст ({stat.fetched} сэмплов). Кандидат на SOURCE_DOMAIN_DENYLIST."
             )
+            bad_domains.add(stat.key)
 
+    bad_source_types: set[str] = set()
     for stat in source_type_stats:
         rate = stat.extraction_success_rate
         if rate is not None and rate < settings.SOURCE_QUALITY_MIN_SUCCESS_RATE:
@@ -396,6 +408,18 @@ def _check_source_quality() -> None:
                 f"ВНИМАНИЕ: источник {stat.key} — только {rate * 100:.0f}% статей за последние {window} дн. "
                 f"дали содержательный текст ({stat.fetched} сэмплов). "
                 "Кандидат на понижение веса (GENERIC_SEARCH_SOURCE_TYPES)."
+            )
+            bad_source_types.add(stat.key)
+
+    if settings.SOURCE_QUALITY_AUTO_ACTION_ENABLED:
+        ttl = settings.SOURCE_QUALITY_AUTO_ACTION_TTL_HOURS * 3600
+        redis_client.set_auto_denylisted_domains(bad_domains, ttl)
+        redis_client.set_auto_demoted_source_types(bad_source_types, ttl)
+        if bad_domains or bad_source_types:
+            logger.warning(
+                f"Автоматически применено временное действие на {settings.SOURCE_QUALITY_AUTO_ACTION_TTL_HOURS}ч: "
+                f"denylist +{len(bad_domains)} домен(ов) ({', '.join(sorted(bad_domains)) or '-'}), "
+                f"demote +{len(bad_source_types)} source_type(ов) ({', '.join(sorted(bad_source_types)) or '-'})"
             )
 
 
