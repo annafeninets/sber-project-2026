@@ -2,11 +2,17 @@ import httpx
 
 from app.config.logging import logger
 from app.config.settings import settings
+from app.core.enums import SourceType
+from app.discovery.base import DiscoverySource
 
 
-class TavilyService:
+class TavilyService(DiscoverySource):
     def __init__(self):
         self.api_key = settings.TAVILY_API_KEY
+
+    @property
+    def source_type(self) -> SourceType:
+        return SourceType.TAVILY
 
     async def fetch(self, query: str | None = None, limit: int = 15):
         if not self.api_key:
@@ -37,6 +43,7 @@ class TavilyService:
                             "text": item.get("content", ""),
                             "source": "Tavily",
                             "published_date": None,
+                            "source_type": self.source_type.value,
                         }
                     )
                 logger.info(f"Tavily returned {len(articles)} results")

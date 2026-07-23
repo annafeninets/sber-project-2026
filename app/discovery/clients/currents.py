@@ -2,9 +2,11 @@ import httpx
 
 from app.config.logging import logger
 from app.config.settings import settings
+from app.core.enums import SourceType
+from app.discovery.base import DiscoverySource
 
 
-class CurrentsAPIService:
+class CurrentsAPIService(DiscoverySource):
     """
     Источник новостей CurrentsAPI (https://currentsapi.services).
     Используется стабильный /v1/latest-news эндпоинт.
@@ -12,6 +14,10 @@ class CurrentsAPIService:
 
     def __init__(self):
         self.api_key = settings.CURRENTS_API_KEY
+
+    @property
+    def source_type(self) -> SourceType:
+        return SourceType.CURRENTS
 
     async def fetch(self, query: str | None = None, limit: int = 30) -> list[dict]:
         # query игнорируется: /v1/latest-news отдаёт общий фид, а не поиск
@@ -37,6 +43,7 @@ class CurrentsAPIService:
                             "text": item.get("description", ""),
                             "source": "CurrentsAPI",
                             "published_date": item.get("published"),
+                            "source_type": self.source_type.value,
                         }
                     )
                 logger.info(f"CurrentsAPI returned {len(articles)} articles")

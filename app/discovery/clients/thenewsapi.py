@@ -2,11 +2,17 @@ import httpx
 
 from app.config.logging import logger
 from app.config.settings import settings
+from app.core.enums import SourceType
+from app.discovery.base import DiscoverySource
 
 
-class TheNewsAPIService:
+class TheNewsAPIService(DiscoverySource):
     def __init__(self):
         self.api_key = settings.THENEWSAPI_KEY
+
+    @property
+    def source_type(self) -> SourceType:
+        return SourceType.THNEWSAPI
 
     async def fetch(self, query: str | None = None, limit: int = 20):
         # query игнорируется: это фид последних новостей, не поисковой движок
@@ -29,6 +35,7 @@ class TheNewsAPIService:
                             "text": item.get("description", ""),
                             "source": item["source"]["name"],
                             "published_date": item.get("publishedAt"),
+                            "source_type": self.source_type.value,
                         }
                     )
                 logger.info(f"TheNewsAPI returned {len(articles)} articles")

@@ -2,11 +2,17 @@ import httpx
 
 from app.config.logging import logger
 from app.config.settings import settings
+from app.core.enums import SourceType
+from app.discovery.base import DiscoverySource
 
 
-class SerperService:
+class SerperService(DiscoverySource):
     def __init__(self):
         self.api_key = settings.SERPER_API_KEY
+
+    @property
+    def source_type(self) -> SourceType:
+        return SourceType.SERPER
 
     async def fetch(self, query: str | None = None, limit: int = 20):
         if not self.api_key:
@@ -39,6 +45,7 @@ class SerperService:
                             "text": item.get("snippet", ""),
                             "source": "Serper",
                             "published_date": None,
+                            "source_type": self.source_type.value,
                         }
                     )
 

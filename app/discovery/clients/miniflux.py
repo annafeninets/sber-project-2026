@@ -2,9 +2,11 @@ import httpx
 
 from app.config.logging import logger
 from app.config.settings import settings
+from app.core.enums import SourceType
+from app.discovery.base import DiscoverySource
 
 
-class MinifluxService:
+class MinifluxService(DiscoverySource):
     """
     Источник новостей Miniflux (self-hosted RSS-ридер). Надо ещё донастроить
     """
@@ -12,6 +14,10 @@ class MinifluxService:
     def __init__(self):
         self.base_url = settings.MINIFLUX_BASE_URL
         self.api_key = settings.MINIFLUX_API_KEY
+
+    @property
+    def source_type(self) -> SourceType:
+        return SourceType.MINIFLUX
 
     async def fetch(self, query: str | None = None, limit: int = 50) -> list[dict]:
         # query игнорируется: Miniflux отдаёт непрочитанные записи из RSS-подписок, а не поиск
@@ -43,6 +49,7 @@ class MinifluxService:
                             "text": entry.get("content", ""),
                             "source": feed.get("title", "Miniflux"),
                             "published_date": entry.get("published_at"),
+                            "source_type": self.source_type.value,
                         }
                     )
                 logger.info(f"Miniflux returned {len(articles)} entries")

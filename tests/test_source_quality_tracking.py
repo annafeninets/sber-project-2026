@@ -158,3 +158,49 @@ def test_check_source_quality_ignores_stats_with_no_samples(monkeypatch) -> None
     pipeline._check_source_quality()
 
     assert warnings == []
+def test_check_source_quality_applies_auto_action_when_enabled(monkeypatch) -> None:
+    """
+    С SOURCE_QUALITY_AUTO_ACTION_ENABLED=True плохие домены/source_type не
+    только логируются, но и реально записываются во временный Redis-backed
+    auto-denylist/auto-demote (см. app.discovery.clients.service.discover()
+    и _update_article_importance, которые их читают).
+    """
+    warnings = _patch_common(monkeypatch)
+    monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_CHECK_ENABLED", True)
+    monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_MIN_SUCCESS_RATE", 0.3)
+    monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_AUTO_ACTION_ENABLED", True)
+    monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_AUTO_ACTION_TTL_HOURS", 48)
+
+    recorded_domains = {}
+    recorded_source_types = {}
+    monkeypatch.setattr(
+        pipeline.redis_client,
+        "set_auto_denylisted_domains",
+        lambda domains, ttl: recorded_domains.update(domains=domains, ttl=ttl),
+    )
+    monkeypatch.setattr(
+        pipeline.redis_client,
+        "set_auto_demoted_source_types",
+        lambda source_types, ttl: recorded_source_types.update(source_types=source_types, ttl=ttl),
+    )
+
+    pipeline._check_source_quality()
+
+    assert recorded_domains == {"domains": {"bad.example"}, "ttl": 48 * 3600}
+    assert recorded_source_types == {"source_types": {"tavily"}, "ttl": 48 * 3600}
+    assert any("Автоматически применено" in message for message in warnings)
+
+
+def test_check_source_quality_does_not_touch_redis_when_auto_action_disabled(monkeypatch) -> None:
+    _patch_common(monkeypatch)
+    monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_CHECK_ENABLED", True)
+    monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_MIN_SUCCESS_RATE", 0.3)
+    monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_AUTO_ACTION_ENABLED", False)
+
+    def _must_not_be_called(*args, **kwargs):
+        raise AssertionError("auto-action must not touch Redis when disabled")
+
+    monkeypatch.setattr(pipeline.redis_client, "set_auto_denylisted_domains", _must_not_be_called)
+    monkeypatch.setattr(pipeline.redis_client, "set_auto_demoted_source_types", _must_not_be_called)
+
+    pipeline._check_source_quality()  # must not raise    
