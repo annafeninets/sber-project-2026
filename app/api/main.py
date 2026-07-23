@@ -26,6 +26,8 @@ from app.core.schemas import (
     ReadStateResponse,
     RegistrationResponse,
     TopicApiResponse,
+    UserActionResponse,
+    UserActionUpdateRequest,
     UserApiResponse,
     UserCreate,
 )
@@ -35,6 +37,7 @@ from app.opencode_runner import (
     OpenCodeTimeoutError,
     run_opencode_news_summary,
 )
+from app.personalization import compute_interest_score
 from app.pipeline import run_search
 from app.processing.embeddings import embedding_model
 from app.scheduler import start_scheduler, stop_scheduler
@@ -53,6 +56,7 @@ from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
+from app.storage.repositories.user_action_repository import UserActionRepository
 from app.storage.repositories.user_repository import UserRepository
 from app.tasks import task_store
 from app.topic_jobs import enqueue_topic, get_job_status
@@ -384,6 +388,72 @@ def mark_story_read(story_id: int, user: User = Depends(get_current_user), db=De
         raise HTTPException(status_code=404, detail="Story not found")
     story_repo.mark_all_updates_read(user.id, story.id)
     return {"read": True}
+
+
+def _user_action_response(story_id: int, action) -> UserActionResponse:
+    return UserActionResponse(
+        storyId=str(story_id),
+        opened=action.opened,
+        readTimeSeconds=action.read_time_seconds,
+        scrollDepth=action.scroll_depth,
+        liked=action.liked,
+        disliked=action.disliked,
+        bookmarked=action.bookmarked,
+        shared=action.shared,
+        openedSource=action.opened_source,
+        interestScore=compute_interest_score(action),
+    )
+
+
+@app.get("/stories/{story_id}/actions", response_model=UserActionResponse)
+def get_story_action(story_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> UserActionResponse:
+    """Текущее состояние вовлечённости пользователя в историю + посчитанный Interest Score."""
+    if not StoryRepository(db).get_visible_by_id(story_id, user.id):
+        raise HTTPException(status_code=404, detail="Story not found")
+    action = UserActionRepository(db).get_or_create(user.id, story_id)
+    return _user_action_response(story_id, action)
+
+
+@app.post("/stories/{story_id}/actions", response_model=UserActionResponse)
+def update_story_action(
+    story_id: int,
+    payload: UserActionUpdateRequest,
+    user: User = Depends(get_current_user),
+    db=Depends(get_db),
+) -> UserActionResponse:
+    """
+    Частичное обновление вовлечённости пользователя в историю — основа
+    Interest Score для персонализации. Присылать нужно
+    только изменившиеся поля; read_time_seconds/scroll_depth обычно
+    отправляются вместе на unmount страницы истории.
+    """
+    if not StoryRepository(db).get_visible_by_id(story_id, user.id):
+        raise HTTPException(status_code=404, detail="Story not found")
+
+    repo = UserActionRepository(db)
+    action = repo.get_or_create(user.id, story_id)
+
+    if payload.opened is True:
+        action = repo.record_open(user.id, story_id)
+    if payload.read_time_seconds is not None or payload.scroll_depth is not None:
+        action = repo.record_progress(
+            user.id,
+            story_id,
+            read_time_seconds=payload.read_time_seconds if payload.read_time_seconds is not None else 0,
+            scroll_depth=payload.scroll_depth if payload.scroll_depth is not None else 0.0,
+        )
+    if payload.liked is not None:
+        action = repo.set_liked(user.id, story_id, payload.liked)
+    if payload.disliked is not None:
+        action = repo.set_disliked(user.id, story_id, payload.disliked)
+    if payload.bookmarked is not None:
+        action = repo.set_bookmarked(user.id, story_id, payload.bookmarked)
+    if payload.shared is not None:
+        action = repo.set_shared(user.id, story_id, payload.shared)
+    if payload.opened_source is not None:
+        action = repo.set_opened_source(user.id, story_id, payload.opened_source)
+
+    return _user_action_response(story_id, action)
 
 
 @app.get("/search")

@@ -140,6 +140,40 @@ class ReadStateResponse(BaseModel):
     read: bool
 
 
+class UserActionUpdateRequest(BaseModel):
+    """
+    Частичное обновление — все поля опциональны, присланы будут только
+    изменившиеся. read_time_seconds/scroll_depth обычно отправляются вместе,
+    на unmount страницы истории.
+    """
+
+    opened: bool | None = None
+    read_time_seconds: int | None = Field(default=None, ge=0, alias="readTimeSeconds")
+    scroll_depth: float | None = Field(default=None, ge=0.0, le=1.0, alias="scrollDepth")
+    liked: bool | None = None
+    disliked: bool | None = None
+    bookmarked: bool | None = None
+    shared: bool | None = None
+    opened_source: bool | None = Field(default=None, alias="openedSource")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class UserActionResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    story_id: str = Field(alias="storyId")
+    opened: bool
+    read_time_seconds: int = Field(alias="readTimeSeconds")
+    scroll_depth: float = Field(alias="scrollDepth")
+    liked: bool
+    disliked: bool
+    bookmarked: bool
+    shared: bool
+    opened_source: bool = Field(alias="openedSource")
+    interest_score: int = Field(alias="interestScore")
+
+
 class CollectionJobResponse(BaseModel):
     topic_id: str = Field(alias="topicId")
     task_id: str = Field(alias="taskId")

@@ -125,6 +125,24 @@ class Settings(BaseSettings):
     # навязать случайно ближайшую.
     TOPIC_CLASSIFICATION_MIN_SIMILARITY: float = Field(default=0.2, ge=0.0, le=1.0)
 
+    # Interest Score — простая взвешенная сумма по
+    # сигналам вовлечённости из UserAction. Веса — 
+    # (+5 like, +3 bookmark, +2 дочитал, -2 сразу закрыл, -5 dislike);
+    # затухание по времени не добавлено пока —
+    # добавить позже как множитель поверх уже сохранённых сырых сигналов.
+    INTEREST_SCORE_LIKE: int = 5
+    INTEREST_SCORE_DISLIKE: int = -5
+    INTEREST_SCORE_BOOKMARK: int = 3
+    INTEREST_SCORE_COMPLETED_READ: int = 2
+    INTEREST_SCORE_QUICK_CLOSE: int = -2
+    # "Дочитал" = достиг этой глубины скролла (0..1) хотя бы за один заход.
+    INTEREST_SCORE_COMPLETION_SCROLL_DEPTH: float = Field(default=0.85, ge=0.0, le=1.0)
+    # "Сразу закрыл" = открыл, но не задержался дольше этого времени и не
+    # проскроллил дальше самого начала — сигнал именно быстрого ухода, а не
+    # просто короткой статьи, которую честно дочитали за пару секунд.
+    INTEREST_SCORE_QUICK_CLOSE_SECONDS: int = 3
+    INTEREST_SCORE_QUICK_CLOSE_SCROLL_DEPTH: float = Field(default=0.15, ge=0.0, le=1.0)
+
     # Персистентная статистика качества источников/доменов копится сама на каждом обычном
     # ingestion-прогоне, а не только через ручной tests/test_source_quality.py.
     SOURCE_QUALITY_TRACKING_ENABLED: bool = True

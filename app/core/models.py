@@ -203,3 +203,44 @@ class SourceQualitySample(Base):
     text_length: Mapped[int] = mapped_column(Integer, default=0)
     language_unknown: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+
+
+class UserAction(Base):
+    """
+    Обогащённый сигнал вовлечённости пользователя в конкретную Story — то, из
+    чего считается Interest Score для персонализации.
+    одна строка на пару
+    (user_id, story_id), которая обновляется по мере вовлечения (не
+    событийный лог отдельных действий, а текущее агрегированное состояние
+    вовлечённости пользователя в эту историю).
+
+    read_time_seconds/scroll_depth хранят максимум, а не последнее значение:
+    несколько отдельных заходов пользователя в одну и ту же историю должны
+    накапливать степень вовлечённости, а не даваться перезаписи более
+    ранним/частичным прогрессом при повторном коротком заходе.
+    """
+
+    __tablename__ = "user_actions"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id", ondelete="CASCADE"), primary_key=True)
+
+    opened: Mapped[bool] = mapped_column(Boolean, default=False)
+    read_time_seconds: Mapped[int] = mapped_column(Integer, default=0)
+    scroll_depth: Mapped[float] = mapped_column(Float, default=0.0)
+    # True только после первого record_progress() — отличает "ещё не прислали
+    # прогресс чтения" (read_time/scroll_depth пока просто нули по умолчанию)
+    # от "подтверждённо почти не читал", иначе сразу после record_open() (до
+    # какого-либо прогресса) это выглядело бы как "сразу закрыл", хотя
+    # пользователь мог просто ещё не долистать до конца сессии просмотра.
+    progress_reported: Mapped[bool] = mapped_column(Boolean, default=False)
+    liked: Mapped[bool] = mapped_column(Boolean, default=False)
+    disliked: Mapped[bool] = mapped_column(Boolean, default=False)
+    bookmarked: Mapped[bool] = mapped_column(Boolean, default=False)
+    shared: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Перешёл по ссылке на оригинальную статью-источник (а не только читал
+    # саммари в приложении) — отдельный, более сильный сигнал интереса.
+    opened_source: Mapped[bool] = mapped_column(Boolean, default=False)
+
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
