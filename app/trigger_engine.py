@@ -23,6 +23,7 @@ from app.config.logging import logger
 from app.core.models import Notification, Story, StoryUpdate
 from app.storage.postgres import get_db
 from app.storage.repositories.notification_repository import NotificationRepository
+from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.user_trigger_repository import UserTriggerRepository
 
 
@@ -75,7 +76,6 @@ def check_triggers_for_stories(story_ids: list[int]) -> int:
     """
     if not story_ids:
         return 0
-    from app.storage.repositories.story_repository import StoryRepository
 
     total_created = 0
     with get_db() as db:
