@@ -178,3 +178,42 @@ class CollectionJobResponse(BaseModel):
     topic_id: str = Field(alias="topicId")
     task_id: str = Field(alias="taskId")
     status: str
+
+
+class UserTriggerCreateRequest(BaseModel):
+    """"Следить за: OpenAI/NVIDIA/Ukraine" — topic_id того топика (свой custom или системный), по которому заводить уведомления."""
+
+    topic_id: int = Field(alias="topicId")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+class UserTriggerResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    id: str
+    topic_id: str = Field(alias="topicId")
+    topic_label: str = Field(alias="topicLabel")
+    created_at: datetime = Field(alias="createdAt")
+
+
+class NotificationResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    id: str
+    story_id: str = Field(alias="storyId")
+    message: str
+    read: bool
+    created_at: datetime = Field(alias="createdAt")
+
+
+class DigestResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True, populate_by_name=True)
+
+    id: str
+    digest_type: str = Field(alias="digestType")
+    title: str
+    period_start: datetime = Field(alias="periodStart")
+    period_end: datetime = Field(alias="periodEnd")
+    created_at: datetime = Field(alias="createdAt")
+    stories: list[dict]

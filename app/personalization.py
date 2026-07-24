@@ -3,10 +3,24 @@ Interest Score — числовой сигнал интереса пользов
 считается из накопленного UserAction. Пока это простая взвешенная сумма,
 учитывает не только явный
 лайк/дизлайк, но и неявное поведение (дочитал ли, сразу ли закрыл).
+
+Этот же модуль содержит итоговую формулу персонализации ленты —
+compute_personalized_score — которая объединяет явные предпочтения,
+неявный Interest Score, свежесть и релевантность (достоверность) в один
+рейтинг для сортировки /stories.
 """
+
+from datetime import datetime
 
 from app.config.settings import settings
 from app.core.models import UserAction
+
+# Верхняя граница правдоподобного среднего Interest Score по одной теме —
+# лайк + дочитывание почти всегда идут вместе на реально интересном для
+# пользователя материале. Используется только для нормализации
+# interest_affinity в compute_personalized_score, на сам Interest Score не
+# влияет.
+_MAX_PLAUSIBLE_TOPIC_AFFINITY = settings.INTEREST_SCORE_LIKE + settings.INTEREST_SCORE_COMPLETED_READ
 
 
 def compute_interest_score(action: UserAction) -> int:
@@ -35,3 +49,68 @@ def compute_interest_score(action: UserAction) -> int:
         score += settings.INTEREST_SCORE_QUICK_CLOSE
 
     return score
+
+
+def compute_freshness(published_at: datetime, now: datetime | None = None) -> float:
+    """
+    Экспоненциальное затухание свежести: 1.0 в момент публикации, падает
+    вдвое каждые PERSONALIZATION_FRESHNESS_HALF_LIFE_HOURS часов. Не зависит
+    от часового пояса — published_at ожидается уже в UTC (как и остальные
+    datetime-поля в проекте).
+    """
+    now = now or datetime.utcnow()
+    age_hours = max((now - published_at).total_seconds() / 3600, 0.0)
+    half_life = settings.PERSONALIZATION_FRESHNESS_HALF_LIFE_HOURS
+    return 0.5 ** (age_hours / half_life)
+
+
+def compute_personalized_score(
+    *,
+    published_at: datetime,
+    trust_score: float,
+    story_topic_ids: list[int],
+    story_topic_id: int | None,
+    subscribed_topic_ids: set[int],
+    topic_affinity: dict[int, float],
+    now: datetime | None = None,
+) -> float:
+    """
+    Итоговый рейтинг для сортировки GET /stories — объединяет четыре
+    независимых сигнала (веса — PERSONALIZATION_WEIGHT_*, см. settings.py):
+
+    - explicit — явное предпочтение: подписан ли пользователь на Topic
+      (discovery-запрос), который привёл к этой Story (story_topic_id —
+      это app.core.models.Topic.id, НЕ canonical_topic_id). Бинарный
+      сигнал 0/1, а не непрерывный: подписка — это осознанное действие
+      пользователя, её не нужно взвешивать по силе.
+    - interest — неявное поведение: средний Interest Score пользователя по
+      canonical_topics этой Story (get_topic_affinity). Если тем
+      несколько, берётся МАКСИМУМ, а не среднее — достаточно одной темы,
+      которая пользователю интересна, чтобы поднять историю в ленте;
+      усреднение размыло бы этот сигнал темами, которые ни при чём.
+      Нормализуется в [-1, 1] по правдоподобному максимуму
+      (_MAX_PLAUSIBLE_TOPIC_AFFINITY), чтобы веса были сопоставимы с
+      остальными тремя сигналами (тоже в диапазоне ~[0, 1]).
+    - freshness — экспоненциальное затухание по published_at.
+    - relevance — достоверность истории (app.pipeline.story_trust_score),
+      уже в диапазоне [0, 1].
+    """
+    now = now or datetime.utcnow()
+
+    explicit = 1.0 if story_topic_id is not None and story_topic_id in subscribed_topic_ids else 0.0
+
+    if story_topic_ids:
+        matched_affinities = [topic_affinity[tid] for tid in story_topic_ids if tid in topic_affinity]
+        interest_raw = max(matched_affinities) if matched_affinities else 0.0
+    else:
+        interest_raw = 0.0
+    interest = max(-1.0, min(1.0, interest_raw / _MAX_PLAUSIBLE_TOPIC_AFFINITY))
+
+    freshness = compute_freshness(published_at, now=now)
+
+    return (
+        settings.PERSONALIZATION_WEIGHT_EXPLICIT * explicit
+        + settings.PERSONALIZATION_WEIGHT_INTEREST * interest
+        + settings.PERSONALIZATION_WEIGHT_FRESHNESS * freshness
+        + settings.PERSONALIZATION_WEIGHT_RELEVANCE * trust_score
+    )

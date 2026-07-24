@@ -19,8 +19,10 @@ from app.core.schemas import (
     AccessTokenResponse,
     ArticleResponse,
     CollectionJobResponse,
+    DigestResponse,
     LoginRequest,
     NewsItemResponse,
+    NotificationResponse,
     PaginatedNewsResponse,
     PasswordChangeRequest,
     ReadStateResponse,
@@ -28,6 +30,8 @@ from app.core.schemas import (
     TopicApiResponse,
     UserActionResponse,
     UserActionUpdateRequest,
+    UserTriggerCreateRequest,
+    UserTriggerResponse,
     UserApiResponse,
     UserCreate,
 )
@@ -37,7 +41,7 @@ from app.opencode_runner import (
     OpenCodeTimeoutError,
     run_opencode_news_summary,
 )
-from app.personalization import compute_interest_score
+from app.personalization import compute_interest_score, compute_personalized_score
 from app.pipeline import run_search, story_trust_score
 from app.processing.embeddings import embedding_model
 from app.scheduler import start_scheduler, stop_scheduler
@@ -55,10 +59,13 @@ from app.storage.qdrant import qdrant_client
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
 from app.storage.repositories.canonical_topic_repository import CanonicalTopicRepository
+from app.storage.repositories.digest_repository import DigestRepository
+from app.storage.repositories.notification_repository import NotificationRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
 from app.storage.repositories.user_action_repository import UserActionRepository
 from app.storage.repositories.user_repository import UserRepository
+from app.storage.repositories.user_trigger_repository import UserTriggerRepository
 from app.tasks import task_store
 from app.topic_jobs import enqueue_topic, get_job_status
 
@@ -284,6 +291,10 @@ async def get_stories(
     # Batch-фетч на всю пачку историй разом
     topics_by_story = CanonicalTopicRepository(db).get_topics_for_stories(story_ids)
     popularity_by_story = UserActionRepository(db).get_popularity_stats(story_ids)
+    # Для итоговой формулы персонализации (compute_personalized_score) —
+    # тоже разом на всю ленту, а не по одному запросу на историю.
+    subscribed_topic_ids = {t.id for t in UserRepository(db).list_topics(user.id)}
+    topic_affinity = UserActionRepository(db).get_topic_affinity(user.id)
 
     result = []
     for story in stories:
@@ -302,6 +313,16 @@ async def get_stories(
         )
         source_names = sorted({article.source for article in russian_articles if article.source})
         popularity = popularity_by_story.get(story.id, {"opens": 0, "totalInterestScore": 0})
+        trust_score = story_trust_score(russian_articles)
+        story_topics = topics_by_story.get(story.id, [])
+        personalized_score = compute_personalized_score(
+            published_at=published_at,
+            trust_score=trust_score,
+            story_topic_ids=[t.id for t in story_topics],
+            story_topic_id=story.topic_id,
+            subscribed_topic_ids=subscribed_topic_ids,
+            topic_affinity=topic_affinity,
+        )
         result.append(
             {
                 "id": str(story.id),
@@ -315,10 +336,11 @@ async def get_stories(
                 "sources": source_names,
                 "sourceCount": len(source_names),
                 "topEntities": _top_entities(russian_articles),
-                "topics": [{"slug": t.slug, "name": t.name} for t in topics_by_story.get(story.id, [])],
-                "trustScore": story_trust_score(russian_articles),
+                "topics": [{"slug": t.slug, "name": t.name} for t in story_topics],
+                "trustScore": trust_score,
                 "popularity": popularity,
                 "importanceScore": max((article.importance_score or 0.0 for article in russian_articles), default=0.0),
+                "personalizedScore": round(personalized_score, 4),
                 "summaryReady": bool(update.summary),
                 "articles": [
                     {
@@ -332,7 +354,11 @@ async def get_stories(
                 ],
             }
         )
-    result.sort(key=lambda item: (item["publishedAt"], item["importanceScore"]), reverse=True)
+    # personalizedScore — основной ключ сортировки ленты (см.
+    # app.personalization.compute_personalized_score: явные предпочтения +
+    # неявный интерес + свежесть + достоверность). publishedAt/importanceScore
+    # остаются как разрыв ничьих на случай двух историй с одинаковым счётом.
+    result.sort(key=lambda item: (item["personalizedScore"], item["publishedAt"], item["importanceScore"]), reverse=True)
     return {"total": len(result), "items": result}
 
 
@@ -820,6 +846,105 @@ def summarize_news(payload: SummarizeNewsRequest, _user: User = Depends(get_curr
     except OpenCodeError as exc:
         raise HTTPException(status_code=502, detail="Summarization service failed") from exc
     return PlainTextResponse(summary, media_type="text/plain; charset=utf-8")
+
+
+@app.post("/triggers", response_model=UserTriggerResponse, status_code=status.HTTP_201_CREATED)
+def create_trigger(
+    payload: UserTriggerCreateRequest, user: User = Depends(get_current_user), db=Depends(get_db)
+) -> dict:
+    """"Следить за: OpenAI/NVIDIA" — topic_id тот же, что и у /topics (свой custom или системный)."""
+    topic = _get_visible_topic(payload.topic_id, user, TopicRepository(db))
+    trigger = UserTriggerRepository(db).create(user.id, topic.id)
+    return {
+        "id": str(trigger.id),
+        "topicId": str(trigger.topic_id),
+        "topicLabel": topic.label or topic.query,
+        "createdAt": trigger.created_at,
+    }
+
+
+@app.get("/triggers", response_model=list[UserTriggerResponse])
+def list_triggers(user: User = Depends(get_current_user), db=Depends(get_db)) -> list[dict]:
+    triggers = UserTriggerRepository(db).list_for_user(user.id)
+    topic_repo = TopicRepository(db)
+    # Триггеров у пользователя по определению немного (осознанно заводимая
+    # подписка на уведомления, не массовая лента) — по одному topic на
+    # триггер, без отдельного batch-метода, не N+1-проблема на практике.
+    result = []
+    for trigger in triggers:
+        topic = topic_repo.get_by_id(trigger.topic_id)
+        result.append(
+            {
+                "id": str(trigger.id),
+                "topicId": str(trigger.topic_id),
+                "topicLabel": (topic.label or topic.query) if topic else "—",
+                "createdAt": trigger.created_at,
+            }
+        )
+    return result
+
+
+@app.delete("/triggers/{trigger_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_trigger(trigger_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> None:
+    if not UserTriggerRepository(db).delete(trigger_id, user.id):
+        raise HTTPException(status_code=404, detail="Trigger not found")
+
+
+@app.get("/notifications", response_model=list[NotificationResponse])
+def list_notifications(
+    unread_only: bool = False, limit: int = 50, user: User = Depends(get_current_user), db=Depends(get_db)
+) -> list[dict]:
+    notifications = NotificationRepository(db).list_for_user(user.id, unread_only=unread_only, limit=limit)
+    return [
+        {
+            "id": str(n.id),
+            "storyId": str(n.story_id),
+            "message": n.message,
+            "read": n.read_at is not None,
+            "createdAt": n.created_at,
+        }
+        for n in notifications
+    ]
+
+
+@app.post("/notifications/{notification_id}/read", response_model=NotificationResponse)
+def mark_notification_read(
+    notification_id: int, user: User = Depends(get_current_user), db=Depends(get_db)
+) -> dict:
+    notification = NotificationRepository(db).mark_read(notification_id, user.id)
+    if not notification:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    return {
+        "id": str(notification.id),
+        "storyId": str(notification.story_id),
+        "message": notification.message,
+        "read": notification.read_at is not None,
+        "createdAt": notification.created_at,
+    }
+
+
+@app.get("/digests/{digest_type}/latest", response_model=DigestResponse)
+def get_latest_digest(digest_type: str, _user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    """
+    Последний собранный Digest Generator'ом дайджест данного типа
+    (morning/evening/ai_weekly/politics_daily/economy_daily — см.
+    app.digest_generator.DIGEST_CONFIGS). Заголовок/summary Story берутся
+    актуальные на момент запроса, а не замороженный снимок на момент сборки.
+    """
+    repo = DigestRepository(db)
+    digest = repo.get_latest(digest_type)
+    if not digest:
+        raise HTTPException(status_code=404, detail=f"No digest generated yet for type {digest_type!r}")
+    stories = repo.stories_for_digest(digest)
+    return {
+        "id": str(digest.id),
+        "digestType": digest.digest_type,
+        "title": digest.title,
+        "periodStart": digest.period_start,
+        "periodEnd": digest.period_end,
+        "createdAt": digest.created_at,
+        "stories": [{"id": str(story.id), "title": story.title, "summary": story.summary} for story in stories],
+    }
 
 
 if __name__ == "__main__":

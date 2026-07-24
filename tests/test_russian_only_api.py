@@ -1,3 +1,4 @@
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -24,6 +25,7 @@ async def test_articles_endpoint_always_requests_russian_articles(monkeypatch) -
 
 @pytest.mark.asyncio
 async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> None:
+    now = datetime.utcnow()
     russian = SimpleNamespace(
         id=1,
         title="Русская статья",
@@ -31,8 +33,8 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         source="Example",
         language="ru",
         original_language="en",
-        published_date=None,
-        created_at=None,
+        published_date=now,
+        created_at=now,
         importance_score=0.5,
         entities=[{"text": "OpenAI", "type": "ORG"}],
         source_type="rss",
@@ -44,8 +46,8 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         source="Example",
         language="en",
         original_language="en",
-        published_date=None,
-        created_at=None,
+        published_date=now,
+        created_at=now,
         importance_score=0.2,
         entities=[],
         source_type="rss",
@@ -56,15 +58,15 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         topic="Тема",
         topic_id=7,
         cluster_id="cluster",
-        created_at=None,
-        updated_at=None,
+        created_at=now,
+        updated_at=now,
     )
     # Последнее обновление сюжета — именно оно,
     # а не Story напрямую, теперь несёт summary и список статей батча.
     latest_update = SimpleNamespace(
         story_id=10,
         summary="Описание.",
-        created_at=None,
+        created_at=now,
         articles=[russian, foreign],
     )
 
@@ -78,8 +80,8 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
 
     monkeypatch.setattr(main, "StoryRepository", lambda db: Repository())
 
-    # /stories теперь также обогащает карточку темами, достоверностью и
-    # популярностью
+    # /stories теперь также обогащает карточку темами, достоверностью,
+    # популярностью и персонализированным рейтингом сортировки
     class TopicRepoStub:
         def get_topics_for_stories(self, story_ids):
             assert story_ids == [10]
@@ -90,8 +92,16 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
             assert story_ids == [10]
             return {}
 
+        def get_topic_affinity(self, user_id):
+            return {}
+
+    class UserRepoStub:
+        def list_topics(self, user_id):
+            return []
+
     monkeypatch.setattr(main, "CanonicalTopicRepository", lambda db: TopicRepoStub())
     monkeypatch.setattr(main, "UserActionRepository", lambda db: ActionRepoStub())
+    monkeypatch.setattr(main, "UserRepository", lambda db: UserRepoStub())
 
     response = await main.get_stories(user=SimpleNamespace(id=1), db=object())
 
@@ -103,6 +113,7 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
     assert response["items"][0]["popularity"] == {"opens": 0, "totalInterestScore": 0}
     assert response["items"][0]["trustScore"] == 1.0
     assert response["items"][0]["topEntities"] == [{"text": "OpenAI", "type": "ORG"}]
+    assert "personalizedScore" in response["items"][0]
 
 
 def test_custom_topic_is_owned_by_current_user(monkeypatch) -> None:
