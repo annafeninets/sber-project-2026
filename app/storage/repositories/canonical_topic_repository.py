@@ -50,3 +50,18 @@ class CanonicalTopicRepository(BaseRepository):
             .order_by(StoryTopic.similarity.desc())
         )
         return self.db.execute(stmt).scalars().all()
+
+    def get_topics_for_stories(self, story_ids: list[int]) -> dict[int, list[CanonicalTopic]]:
+        """story_id -> [CanonicalTopic, ...] (по убыванию similarity) для пачки историй разом — для /stories."""
+        if not story_ids:
+            return {}
+        stmt = (
+            select(StoryTopic.story_id, CanonicalTopic, StoryTopic.similarity)
+            .join(CanonicalTopic, StoryTopic.canonical_topic_id == CanonicalTopic.id)
+            .where(StoryTopic.story_id.in_(story_ids))
+            .order_by(StoryTopic.story_id, StoryTopic.similarity.desc())
+        )
+        result: dict[int, list[CanonicalTopic]] = {}
+        for story_id, topic, _similarity in self.db.execute(stmt).all():
+            result.setdefault(story_id, []).append(topic)
+        return result

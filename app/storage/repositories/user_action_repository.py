@@ -3,6 +3,7 @@ from datetime import datetime
 from sqlalchemy import select
 
 from app.core.models import UserAction
+from app.personalization import compute_interest_score
 
 from .base import BaseRepository
 
@@ -94,3 +95,22 @@ class UserActionRepository(BaseRepository):
             .limit(limit)
         )
         return list(self.db.execute(stmt).scalars().all())
+
+    def get_popularity_stats(self, story_ids: list[int]) -> dict[int, dict]:
+        """
+        "Популярность" карточки Story для AI Feed — агрегат по всем
+        пользователям (не только текущему): сколько раз открывали и суммарный
+        Interest Score. Отдельно от importanceScore (тот — про
+        редакционное покрытие источниками, этот — про реальное поведение
+        читателей).
+        """
+        if not story_ids:
+            return {}
+        stmt = select(UserAction).where(UserAction.story_id.in_(story_ids))
+        stats: dict[int, dict] = {}
+        for action in self.db.execute(stmt).scalars():
+            entry = stats.setdefault(action.story_id, {"opens": 0, "totalInterestScore": 0})
+            if action.opened:
+                entry["opens"] += 1
+            entry["totalInterestScore"] += compute_interest_score(action)
+        return stats

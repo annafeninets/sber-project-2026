@@ -342,6 +342,25 @@ def _tag_story_topics(story_ids: list[int]) -> None:
             topic_repo.set_story_topics(story_id, scored)
 
 
+def story_trust_score(articles: list) -> float:
+    """
+    "Достоверность" карточки Story для AI Feed — доля статей истории,
+    подтверждённых не общим веб-поиском (SearchApi/Tavily/Serper/Brave/
+    You.com — см. GENERIC_SEARCH_SOURCE_TYPES), а настоящим RSS-фидом или
+    news-API. 1.0 — все статьи от независимых редакционных источников,
+    0.0 — вообще ни одной (только общий веб-поиск).
+
+    Статьи с source_type=None (сохранены до появления этой колонки)
+    исключаются из расчёта, а не трактуются как "плохой" источник — иначе
+    старые Story получили бы заниженную достоверность без вины источника.
+    """
+    known = [article for article in articles if article.source_type]
+    if not known:
+        return 0.5  # нет данных о source_type - нейтрально, не занижаем и не завышаем
+    trusted = sum(1 for article in known if article.source_type not in GENERIC_SEARCH_SOURCE_TYPES)
+    return round(trusted / len(known), 2)
+
+
 def _update_article_importance(story_ids: list[int]) -> None:
     """Score editorial importance from independent coverage inside a story.
 

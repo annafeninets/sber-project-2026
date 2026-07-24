@@ -34,6 +34,8 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         published_date=None,
         created_at=None,
         importance_score=0.5,
+        entities=[{"text": "OpenAI", "type": "ORG"}],
+        source_type="rss",
     )
     foreign = SimpleNamespace(
         id=2,
@@ -45,6 +47,8 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         published_date=None,
         created_at=None,
         importance_score=0.2,
+        entities=[],
+        source_type="rss",
     )
     story = SimpleNamespace(
         id=10,
@@ -74,12 +78,31 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
 
     monkeypatch.setattr(main, "StoryRepository", lambda db: Repository())
 
+    # /stories теперь также обогащает карточку темами, достоверностью и
+    # популярностью
+    class TopicRepoStub:
+        def get_topics_for_stories(self, story_ids):
+            assert story_ids == [10]
+            return {}
+
+    class ActionRepoStub:
+        def get_popularity_stats(self, story_ids):
+            assert story_ids == [10]
+            return {}
+
+    monkeypatch.setattr(main, "CanonicalTopicRepository", lambda db: TopicRepoStub())
+    monkeypatch.setattr(main, "UserActionRepository", lambda db: ActionRepoStub())
+
     response = await main.get_stories(user=SimpleNamespace(id=1), db=object())
 
     assert response["total"] == 1
     assert response["items"][0]["articleCount"] == 1
     assert response["items"][0]["articles"][0]["id"] == str(russian.id)
     assert response["items"][0]["summary"] == "Описание."
+    assert response["items"][0]["topics"] == []
+    assert response["items"][0]["popularity"] == {"opens": 0, "totalInterestScore": 0}
+    assert response["items"][0]["trustScore"] == 1.0
+    assert response["items"][0]["topEntities"] == [{"text": "OpenAI", "type": "ORG"}]
 
 
 def test_custom_topic_is_owned_by_current_user(monkeypatch) -> None:

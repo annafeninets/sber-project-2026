@@ -38,7 +38,7 @@ from app.opencode_runner import (
     run_opencode_news_summary,
 )
 from app.personalization import compute_interest_score
-from app.pipeline import run_search
+from app.pipeline import run_search, story_trust_score
 from app.processing.embeddings import embedding_model
 from app.scheduler import start_scheduler, stop_scheduler
 from app.schemas import SummarizeNewsRequest
@@ -54,6 +54,7 @@ from app.storage.postgres import engine
 from app.storage.qdrant import qdrant_client
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
+from app.storage.repositories.canonical_topic_repository import CanonicalTopicRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
 from app.storage.repositories.user_action_repository import UserActionRepository
@@ -278,7 +279,11 @@ async def get_stories(
         _get_visible_topic(topic, user, TopicRepository(db))
     story_repo = StoryRepository(db)
     stories = story_repo.list_visible(user.id, topic_id=topic, limit=min(max(limit, 1), 100))
-    unread_updates = story_repo.list_latest_unread_updates([story.id for story in stories], user.id)
+    story_ids = [story.id for story in stories]
+    unread_updates = story_repo.list_latest_unread_updates(story_ids, user.id)
+    # Batch-фетч на всю пачку историй разом
+    topics_by_story = CanonicalTopicRepository(db).get_topics_for_stories(story_ids)
+    popularity_by_story = UserActionRepository(db).get_popularity_stats(story_ids)
 
     result = []
     for story in stories:
@@ -295,7 +300,8 @@ async def get_stories(
         published_at = max(
             (article.published_date or article.created_at for article in russian_articles), default=update.created_at
         )
-        sources = {article.source for article in russian_articles if article.source}
+        source_names = sorted({article.source for article in russian_articles if article.source})
+        popularity = popularity_by_story.get(story.id, {"opens": 0, "totalInterestScore": 0})
         result.append(
             {
                 "id": str(story.id),
@@ -306,7 +312,12 @@ async def get_stories(
                 "publishedAt": published_at,
                 "updatedAt": update.created_at,
                 "articleCount": len(russian_articles),
-                "sourceCount": len(sources),
+                "sources": source_names,
+                "sourceCount": len(source_names),
+                "topEntities": _top_entities(russian_articles),
+                "topics": [{"slug": t.slug, "name": t.name} for t in topics_by_story.get(story.id, [])],
+                "trustScore": story_trust_score(russian_articles),
+                "popularity": popularity,
                 "importanceScore": max((article.importance_score or 0.0 for article in russian_articles), default=0.0),
                 "summaryReady": bool(update.summary),
                 "articles": [
@@ -346,7 +357,12 @@ async def get_story(story_id: int, user: User = Depends(get_current_user), db=De
     published_at = max(
         (article.published_date or article.created_at for article in russian_articles), default=update.created_at
     )
-    sources = {article.source for article in russian_articles if article.source}
+    source_names = sorted({article.source for article in russian_articles if article.source})
+    # Те же 4 поля обогащения карточки
+    canonical_topics = CanonicalTopicRepository(db).get_topics_for_stories([story.id]).get(story.id, [])
+    popularity = UserActionRepository(db).get_popularity_stats([story.id]).get(
+        story.id, {"opens": 0, "totalInterestScore": 0}
+    )
     return {
         "id": str(story.id),
         "title": story.title,
@@ -355,8 +371,14 @@ async def get_story(story_id: int, user: User = Depends(get_current_user), db=De
         "topicId": str(story.topic_id) if story.topic_id else None,
         "topic": {"id": str(topic.id), "name": topic.label or topic.query, "slug": str(topic.id)} if topic else None,
         "publishedAt": published_at,
+        "updatedAt": update.created_at,
         "articleCount": len(russian_articles),
-        "sourceCount": len(sources),
+        "sources": source_names,
+        "sourceCount": len(source_names),
+        "topEntities": _top_entities(russian_articles),
+        "topics": [{"slug": t.slug, "name": t.name} for t in canonical_topics],
+        "trustScore": story_trust_score(russian_articles),
+        "popularity": popularity,
         "importanceScore": max((article.importance_score or 0.0 for article in russian_articles), default=0.0),
         "articles": [
             _article_payload(article, topic, article.id in read_ids)
@@ -550,6 +572,27 @@ def _get_visible_topic(topic_id: int, user: User, repo: TopicRepository) -> Topi
     if not topic or (not topic.is_system and topic.owner_id != user.id):
         raise HTTPException(status_code=404, detail="Topic not found")
     return topic
+
+
+def _top_entities(articles: list, limit: int = 5) -> list[dict]:
+    """
+    "Главные сущности" карточки Story для AI Feed — агрегирует
+    Article.entities по всем статьям
+    истории, считает по (text, type) — "OpenAI"/ORG и "OpenAI"/MISC не
+    схлопываются в одну, — и берёт топ по числу статей, в которых сущность
+    встретилась (не по числу упоминаний внутри одной статьи).
+    """
+    counts: dict[tuple[str, str], int] = {}
+    for article in articles:
+        seen_in_this_article = set()
+        for entity in article.entities or []:
+            key = (entity.get("text"), entity.get("type"))
+            if not key[0] or key in seen_in_this_article:
+                continue
+            seen_in_this_article.add(key)
+            counts[key] = counts.get(key, 0) + 1
+    ranked = sorted(counts.items(), key=lambda item: item[1], reverse=True)
+    return [{"text": text, "type": entity_type} for (text, entity_type), _count in ranked[:limit]]
 
 
 @app.post("/discovery/search", status_code=status.HTTP_202_ACCEPTED)
