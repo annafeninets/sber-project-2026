@@ -117,7 +117,7 @@ def test_extract_entities_swallows_model_errors(monkeypatch) -> None:
 # --------------------------------------------------------------------------
 
 
-def test_enrich_article_calls_all_three_steps_when_enabled(monkeypatch) -> None:
+def test_enrich_article_calls_both_steps_when_enabled(monkeypatch) -> None:
     monkeypatch.setattr(ingestion_pipeline.settings, "ARTICLE_ENRICHMENT_ENABLED", True)
     monkeypatch.setattr(ingestion_pipeline.settings, "KEYWORDS_PER_ARTICLE", 5)
     monkeypatch.setattr(ingestion_pipeline.settings, "ENTITIES_PER_ARTICLE", 7)
@@ -127,13 +127,11 @@ def test_enrich_article_calls_all_three_steps_when_enabled(monkeypatch) -> None:
         "extract_entities",
         lambda text, limit: [{"text": "OpenAI", "type": "ORG"}] if limit == 7 else [],
     )
-    monkeypatch.setattr(ingestion_pipeline, "classify_topic", lambda text, title: "technology")
 
-    keywords_result, entities_result, category = ingestion_pipeline._enrich_article("текст статьи", "заголовок")
+    keywords_result, entities_result = ingestion_pipeline._enrich_article("текст статьи", "заголовок")
 
     assert keywords_result == ["ии", "openai"]
     assert entities_result == [{"text": "OpenAI", "type": "ORG"}]
-    assert category == "technology"
 
 
 def test_enrich_article_skips_when_disabled(monkeypatch) -> None:
@@ -141,11 +139,10 @@ def test_enrich_article_skips_when_disabled(monkeypatch) -> None:
     calls = []
     monkeypatch.setattr(ingestion_pipeline, "extract_keywords", lambda *a, **kw: calls.append("keywords"))
     monkeypatch.setattr(ingestion_pipeline, "extract_entities", lambda *a, **kw: calls.append("entities"))
-    monkeypatch.setattr(ingestion_pipeline, "classify_topic", lambda *a, **kw: calls.append("topic"))
 
     result = ingestion_pipeline._enrich_article("текст статьи", "заголовок")
 
-    assert result == (None, None, None)
+    assert result == (None, None)
     assert calls == []
 
 
@@ -156,7 +153,7 @@ def test_enrich_article_skips_when_text_is_empty(monkeypatch) -> None:
 
     result = ingestion_pipeline._enrich_article(None, "заголовок")
 
-    assert result == (None, None, None)
+    assert result == (None, None)
     assert calls == []
 
 
@@ -165,10 +162,8 @@ def test_enrich_article_normalizes_empty_lists_to_none(monkeypatch) -> None:
     monkeypatch.setattr(ingestion_pipeline.settings, "ARTICLE_ENRICHMENT_ENABLED", True)
     monkeypatch.setattr(ingestion_pipeline, "extract_keywords", lambda text, limit: [])
     monkeypatch.setattr(ingestion_pipeline, "extract_entities", lambda text, limit: [])
-    monkeypatch.setattr(ingestion_pipeline, "classify_topic", lambda text, title: None)
 
-    keywords_result, entities_result, category = ingestion_pipeline._enrich_article("текст статьи", "заголовок")
+    keywords_result, entities_result = ingestion_pipeline._enrich_article("текст статьи", "заголовок")
 
     assert keywords_result is None
     assert entities_result is None
-    assert category is None

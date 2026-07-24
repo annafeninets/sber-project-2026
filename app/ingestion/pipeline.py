@@ -14,7 +14,6 @@ from app.ingestion.hashing import generate_content_hash
 from app.ingestion.language import detect_language
 from app.processing.keywords import extract_keywords
 from app.processing.ner import extract_entities
-from app.processing.topics import classify_topic
 from app.storage.postgres import get_db
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
@@ -201,22 +200,27 @@ def _record_source_quality(samples: list[dict]) -> None:
         logger.warning(f"Could not record source quality samples: {exc}")
 
 
-def _enrich_article(text: str | None, title: str) -> tuple[list[str] | None, list[dict] | None, str | None]:
+def _enrich_article(text: str | None, title: str) -> tuple[list[str] | None, list[dict] | None]:
     """
     Обогащение статьи перед сохранением: ключевые слова (KeyBERT), сущности
-    (spaCy NER), рубрика (zero-shot по эмбеддингам, см. app.processing.topics).
+    (spaCy NER).
+
+    Рубрика на уровне статьи (было: classify_topic/app.processing.topics,
+    Article.category) убрана — дублировала app.processing.story_topics
+    (тот же приём, почти совпадающая таксономия), но, в отличие от него,
+    никогда ни в одном API-ответе не использовалась. Тег на уровне статьи,
+    если понадобится, дешевле унаследовать от canonical_topics её Story.
 
     Один общий флаг ARTICLE_ENRICHMENT_ENABLED — если выключен (или текста
-    нет), возвращает (None, None, None) и статья сохраняется как раньше, без
+    нет), возвращает (None, None) и статья сохраняется как раньше, без
     обогащения.
     """
     if not settings.ARTICLE_ENRICHMENT_ENABLED or not text:
-        return None, None, None
+        return None, None
 
     keywords = extract_keywords(text, limit=settings.KEYWORDS_PER_ARTICLE) or None
     entities = extract_entities(text, limit=settings.ENTITIES_PER_ARTICLE) or None
-    category = classify_topic(text, title)
-    return keywords, entities, category
+    return keywords, entities
 
 
 def _save_articles(
@@ -260,7 +264,7 @@ def _save_articles(
                 summary_generated_by = extracted.get("summary_generated_by") or (
                     "ai" if extracted.get("summary") else "extractive"
                 )
-                keywords, entities, category = _enrich_article(extracted.get("text"), title)
+                keywords, entities = _enrich_article(extracted.get("text"), title)
                 db_article = Article(
                     url=extracted["url"],
                     title=title,
@@ -276,7 +280,6 @@ def _save_articles(
                     hash=content_hash,
                     keywords=keywords,
                     entities=entities,
-                    category=category,
                 )
 
                 db.add(db_article)

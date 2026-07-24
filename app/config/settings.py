@@ -113,22 +113,17 @@ class Settings(BaseSettings):
     TEMPLATE_SPAM_MIN_ARTICLES: int = Field(default=4, ge=2, le=50)
     TEMPLATE_SPAM_MIN_SIMILARITY: float = Field(default=0.55, ge=0.0, le=1.0)
 
-    # Обогащение статьи ключевыми словами,
-    # сущностями и автоматической рубрикой (zero-shot по эмбеддингам.
+    # Обогащение статьи ключевыми словами и сущностями (zero-shot рубрика
+    # снята — см. app.processing.story_topics, дублировала его на уровне
+    # статьи вместо истории, и была write-only).
     ARTICLE_ENRICHMENT_ENABLED: bool = True
     KEYWORDS_PER_ARTICLE: int = Field(default=8, ge=1, le=30)
     ENTITIES_PER_ARTICLE: int = Field(default=10, ge=1, le=30)
     SPACY_MODEL_NAME: str = "ru_core_news_sm"
-    TOPIC_CLASSIFICATION_ENABLED: bool = True
-    # Ниже этого порога статья недостаточно уверенно похожа ни на одну
-    # категорию из CATEGORY_SEEDS — честнее оставить category=None, чем
-    # навязать случайно ближайшую.
-    TOPIC_CLASSIFICATION_MIN_SIMILARITY: float = Field(default=0.2, ge=0.0, le=1.0)
 
     # Мульти-лейбл разметка Story фиксированным справочником canonical_topics
     # (20 системных тем) — для карточки AI Feed и персонального фильтра
-    # ленты. Отдельно от TOPIC_CLASSIFICATION_* выше (это про одну "рубрику"
-    # статьи, не про теги Story).
+    # ленты.
     STORY_TOPIC_TAGGING_ENABLED: bool = True
     STORY_TOPIC_MIN_SIMILARITY: float = Field(default=0.22, ge=0.0, le=1.0)
     STORY_TOPIC_MAX_LABELS: int = Field(default=3, ge=1, le=20)

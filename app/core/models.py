@@ -28,7 +28,6 @@ class Article(Base):
     summary_generated_by: Mapped[str] = mapped_column(String(20), default="extractive")
     keywords: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     entities: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
-    category: Mapped[str | None] = mapped_column(String(50), nullable=True, index=True)
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
