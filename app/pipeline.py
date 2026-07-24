@@ -31,6 +31,7 @@ from app.opencode_runner import (
     run_opencode_news_summary,
 )
 from app.processing import story_linker
+from app.trigger_engine import check_triggers_for_stories
 from app.processing.clustering import story_builder
 from app.processing.embeddings import embedding_model
 from app.processing.story_topics import classify_story_topics
@@ -113,6 +114,8 @@ async def run_discovery_cycle(
     saved_story_ids = _persist_stories(stories, topic_id=topic_id, topic_label=query)
     _update_article_importance(saved_story_ids)
     await asyncio.to_thread(_tag_story_topics, saved_story_ids)
+    if settings.TRIGGER_ENGINE_ENABLED:
+        await asyncio.to_thread(check_triggers_for_stories, saved_story_ids)
     await asyncio.to_thread(_check_source_quality)
 
     story_ids_to_summarize = list(saved_story_ids)
