@@ -177,6 +177,40 @@ class Settings(BaseSettings):
     # TTL записи статуса фоновой задачи POST /discovery/search в Redis
     DISCOVERY_SEARCH_TASK_TTL_SECONDS: int = Field(default=3600, ge=60, le=86400)
 
+    # Trigger Engine — "Следить за: OpenAI/NVIDIA/Ukraine". UserTrigger
+    # привязан к Topic (не к CanonicalTopic): пользователь подписывается на
+    # конкретный поисковый топик (свой custom или системный), и получает
+    # Notification при каждом новом батче статей у Story с этим topic_id —
+    # без дополнительного NLP-сопоставления по ключевым словам.
+    TRIGGER_ENGINE_ENABLED: bool = True
+
+    # Digest Generator — берёт уже готовые Story/summary без какой-либо
+    # дополнительной LLM-обработки, просто агрегирует лучшие по
+    # (importance_score, publishedAt) за окно времени, опционально
+    # отфильтрованные по slug из canonical_topics.
+    DIGEST_GENERATION_ENABLED: bool = True
+    DIGEST_STORY_LIMIT: int = Field(default=10, ge=1, le=50)
+    DIGEST_MORNING_LOOKBACK_HOURS: int = Field(default=12, ge=1, le=72)
+    DIGEST_EVENING_LOOKBACK_HOURS: int = Field(default=12, ge=1, le=72)
+    DIGEST_DAILY_TOPIC_LOOKBACK_HOURS: int = Field(default=24, ge=1, le=72)
+    DIGEST_WEEKLY_TOPIC_LOOKBACK_HOURS: int = Field(default=168, ge=24, le=24 * 30)
+    # Локальные часы (0-23, время сервера) для утреннего/вечернего дайджеста
+    # в шедулере.
+    DIGEST_MORNING_HOUR: int = Field(default=8, ge=0, le=23)
+    DIGEST_EVENING_HOUR: int = Field(default=20, ge=0, le=23)
+
+    # Итоговая формула персонализации ленты — веса четырёх независимых
+    # сигналов (см. app.personalization.compute_personalized_score). Сумма
+    # весов не обязана равняться 1 — это просто относительная важность
+    # компонент, не проценты.
+    PERSONALIZATION_WEIGHT_EXPLICIT: float = Field(default=1.0, ge=0.0)
+    PERSONALIZATION_WEIGHT_INTEREST: float = Field(default=1.0, ge=0.0)
+    PERSONALIZATION_WEIGHT_FRESHNESS: float = Field(default=1.0, ge=0.0)
+    PERSONALIZATION_WEIGHT_RELEVANCE: float = Field(default=0.5, ge=0.0)
+    # Экспоненциальное затухание свежести: через столько часов после
+    # publishedAt сигнал свежести падает вдвое.
+    PERSONALIZATION_FRESHNESS_HALF_LIFE_HOURS: float = Field(default=18.0, gt=0.0)
+
     @model_validator(mode="after")
     def validate_production_secrets(self):
         default_jwt_secret = "development-only-change-me-at-least-32-bytes"

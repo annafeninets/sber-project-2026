@@ -274,4 +274,69 @@ class StoryTopic(Base):
     canonical_topic_id: Mapped[int] = mapped_column(
         ForeignKey("canonical_topics.id", ondelete="CASCADE"), primary_key=True
     )
-    similarity: Mapped[float] = mapped_column(Float, default=0.0)
+
+
+class UserTrigger(Base):
+    """
+    "Следить за: OpenAI / NVIDIA / Ukraine" — подписка пользователя на
+    уведомления по конкретному Topic (тому же discovery-топику, что
+    привязывается к Story.topic_id, а не к фиксированному
+    CanonicalTopic — пользователь следит за конкретным своим поисковым
+    топиком, системным или custom, а не за общей категорией из 20 тем).
+
+    Отдельно от UserTopic (подписка на топик = виден в ленте): можно
+    следить за топиком без уведомлений, и наоборот — Trigger Engine
+    сверяется именно с этой таблицей, не с UserTopic.
+    """
+
+    __tablename__ = "user_triggers"
+    __table_args__ = (UniqueConstraint("user_id", "topic_id", name="uq_user_triggers_user_topic"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("topics.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Notification(Base):
+    """
+    Создаётся Trigger Engine, когда у Story с topic_id, за которым следит
+    пользователь (см. UserTrigger), появляется новый батч статей
+    (StoryUpdate). trigger_id — SET NULL при удалении триггера: история
+    уведомлений не должна пропадать, если пользователь потом отписался.
+    """
+
+    __tablename__ = "notifications"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    trigger_id: Mapped[int | None] = mapped_column(
+        ForeignKey("user_triggers.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    story_id: Mapped[int] = mapped_column(ForeignKey("stories.id", ondelete="CASCADE"), index=True)
+    story_update_id: Mapped[int | None] = mapped_column(
+        ForeignKey("story_updates.id", ondelete="SET NULL"), nullable=True
+    )
+    message: Mapped[str] = mapped_column(String(500))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
+    read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+
+
+class Digest(Base):
+    """
+    Готовый дайджест (утренний/вечерний/AI за неделю/...), собранный Digest
+    Generator без какой-либо LLM-обработки — просто список лучших Story за
+    период. story_ids хранит порядок и позволяет достать актуальные Story
+    на момент отдачи (заголовок/summary могли обновиться уже после сборки
+    дайджеста), а не замораживает их снимок в JSON.
+    """
+
+    __tablename__ = "digests"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    digest_type: Mapped[str] = mapped_column(String(30), index=True)
+    title: Mapped[str] = mapped_column(String(200))
+    story_ids: Mapped[list[int]] = mapped_column(JSON, default=list)
+    period_start: Mapped[datetime] = mapped_column(DateTime)
+    period_end: Mapped[datetime] = mapped_column(DateTime)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)

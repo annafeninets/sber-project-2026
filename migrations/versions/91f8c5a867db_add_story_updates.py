@@ -87,10 +87,13 @@ def upgrade() -> None:
     ).fetchall()
 
     for story_id, summary, created_at in stories_rows:
+        # Используем RETURNING для получения ID
         result = connection.execute(
-            story_updates_table.insert().values(story_id=story_id, summary=summary, created_at=created_at)
+            story_updates_table.insert()
+            .values(story_id=story_id, summary=summary, created_at=created_at)
+            .returning(story_updates_table.c.id)
         )
-        update_id = result.inserted_primary_key[0] # type: ignore
+        update_id = result.fetchone()[0]
 
         article_ids = (
             connection.execute(
