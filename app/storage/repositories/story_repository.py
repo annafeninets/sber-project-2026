@@ -4,7 +4,16 @@ from datetime import datetime, timedelta
 import numpy as np
 from sqlalchemy import func, or_, select
 
-from app.core.models import Story, StoryArticle, StoryUpdate, StoryUpdateArticle, StoryUpdateRead, Topic
+from app.core.models import (
+    Article,
+    Story,
+    StoryArticle,
+    StoryTopic,
+    StoryUpdate,
+    StoryUpdateArticle,
+    StoryUpdateRead,
+    Topic,
+)
 from app.core.schemas import StoryBase
 
 from .base import BaseRepository
@@ -237,6 +246,33 @@ class StoryRepository(BaseRepository):
         )
         updates = self.db.execute(stmt).scalars().all()
         return {update.story_id: update for update in updates}
+
+    def list_top_recent(
+        self,
+        since: datetime,
+        until: datetime,
+        canonical_topic_id: int | None = None,
+        limit: int = 10,
+    ) -> Sequence[Story]:
+        """
+        Для Digest Generator — Story, обновившиеся в окне [since, until],
+        отсортированные по максимальному importance_score среди их русскоязычных
+        статей (тот же сигнал редакционной значимости, что и в карточке
+        /stories) — без какой-либо LLM-обработки, просто агрегация уже
+        готовых данных.
+        """
+        stmt = (
+            select(Story)
+            .join(StoryArticle, StoryArticle.story_id == Story.id)
+            .join(Article, Article.id == StoryArticle.article_id)
+            .where(Story.updated_at >= since, Story.updated_at <= until, Article.language == "ru")
+        )
+        if canonical_topic_id is not None:
+            stmt = stmt.join(StoryTopic, StoryTopic.story_id == Story.id).where(
+                StoryTopic.canonical_topic_id == canonical_topic_id
+            )
+        stmt = stmt.group_by(Story.id).order_by(func.max(Article.importance_score).desc()).limit(limit)
+        return self.db.execute(stmt).scalars().all()
 
     def mark_all_updates_read(self, user_id: int, story_id: int) -> None:
         """

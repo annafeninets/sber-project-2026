@@ -2,7 +2,7 @@ from datetime import datetime
 
 from sqlalchemy import select
 
-from app.core.models import UserAction
+from app.core.models import StoryTopic, UserAction
 from app.personalization import compute_interest_score
 
 from .base import BaseRepository
@@ -95,6 +95,27 @@ class UserActionRepository(BaseRepository):
             .limit(limit)
         )
         return list(self.db.execute(stmt).scalars().all())
+
+    def get_topic_affinity(self, user_id: int) -> dict[int, float]:
+        """
+        Для итоговой формулы персонализации — неявное предпочтение
+        пользователя к каждой canonical_topic_id, с которой он
+        взаимодействовал: средний Interest Score по всем его UserAction на
+        Story, отмеченные этой темой (Story обычно размечена несколькими
+        темами сразу — её действие учитывается в среднем каждой из них).
+        Не нормализовано (см. app.personalization.compute_personalized_score
+        для нормализации диапазона) — сырое среднее сырых очков.
+        """
+        stmt = select(StoryTopic.canonical_topic_id, UserAction).join(
+            StoryTopic, StoryTopic.story_id == UserAction.story_id
+        ).where(UserAction.user_id == user_id)
+
+        sums: dict[int, float] = {}
+        counts: dict[int, int] = {}
+        for canonical_topic_id, action in self.db.execute(stmt).all():
+            sums[canonical_topic_id] = sums.get(canonical_topic_id, 0.0) + compute_interest_score(action)
+            counts[canonical_topic_id] = counts.get(canonical_topic_id, 0) + 1
+        return {topic_id: sums[topic_id] / counts[topic_id] for topic_id in sums}
 
     def get_popularity_stats(self, story_ids: list[int]) -> dict[int, dict]:
         """
