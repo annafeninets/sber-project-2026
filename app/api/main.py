@@ -449,7 +449,7 @@ def _user_action_response(story_id: int, action) -> UserActionResponse:
         bookmarked=action.bookmarked,
         shared=action.shared,
         openedSource=action.opened_source,
-        interestScore=compute_interest_score(action),
+        interestScore=round(compute_interest_score(action), 3),
     )
 
 
@@ -936,6 +936,11 @@ def get_latest_digest(digest_type: str, _user: User = Depends(get_current_user),
     if not digest:
         raise HTTPException(status_code=404, detail=f"No digest generated yet for type {digest_type!r}")
     stories = repo.stories_for_digest(digest)
+    # Story.summary — легаси-поле, ничего его больше не пишет (см.
+    # app.core.models.Story): актуальный саммари живёт на StoryUpdate,
+    # достаём его отдельно на каждую историю (дайджест — максимум
+    # DIGEST_MAX_STORIES штук, N+1 здесь не проблема на практике).
+    story_repo = StoryRepository(db)
     return {
         "id": str(digest.id),
         "digestType": digest.digest_type,
@@ -943,7 +948,14 @@ def get_latest_digest(digest_type: str, _user: User = Depends(get_current_user),
         "periodStart": digest.period_start,
         "periodEnd": digest.period_end,
         "createdAt": digest.created_at,
-        "stories": [{"id": str(story.id), "title": story.title, "summary": story.summary} for story in stories],
+        "stories": [
+            {
+                "id": str(story.id),
+                "title": story.title,
+                "summary": (update.summary if (update := story_repo.get_latest_update(story.id)) else None),
+            }
+            for story in stories
+        ],
     }
 
 

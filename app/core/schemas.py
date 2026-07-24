@@ -171,7 +171,7 @@ class UserActionResponse(BaseModel):
     bookmarked: bool
     shared: bool
     opened_source: bool = Field(alias="openedSource")
-    interest_score: int = Field(alias="interestScore")
+    interest_score: float = Field(alias="interestScore")
 
 
 class CollectionJobResponse(BaseModel):

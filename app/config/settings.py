@@ -129,10 +129,10 @@ class Settings(BaseSettings):
     STORY_TOPIC_MAX_LABELS: int = Field(default=3, ge=1, le=20)
 
     # Interest Score — простая взвешенная сумма по
-    # сигналам вовлечённости из UserAction. Веса — 
+    # сигналам вовлечённости из UserAction. Веса —
     # (+5 like, +3 bookmark, +2 дочитал, -2 сразу закрыл, -5 dislike);
-    # затухание по времени не добавлено пока —
-    # добавить позже как множитель поверх уже сохранённых сырых сигналов.
+    # затухание по времени — множитель поверх этой суммы, см.
+    # INTEREST_SCORE_DECAY_* ниже и app.personalization.compute_interest_score.
     INTEREST_SCORE_LIKE: int = 5
     INTEREST_SCORE_DISLIKE: int = -5
     INTEREST_SCORE_BOOKMARK: int = 3
@@ -145,6 +145,15 @@ class Settings(BaseSettings):
     # просто короткой статьи, которую честно дочитали за пару секунд.
     INTEREST_SCORE_QUICK_CLOSE_SECONDS: int = 3
     INTEREST_SCORE_QUICK_CLOSE_SCROLL_DEPTH: float = Field(default=0.15, ge=0.0, le=1.0)
+    # Затухание по времени — множитель поверх уже сохранённых сырых
+    # сигналов (см. docstring compute_interest_score), UserAction не
+    # переписывается. Экспоненциальное, та же формула, что и
+    # compute_freshness: 1.0 сразу после последнего действия, вдвое каждые
+    # INTEREST_SCORE_DECAY_HALF_LIFE_HOURS часов с момента UserAction.updated_at.
+    # Полгода вовлечённости в тему полгода назад не должно значить столько
+    # же, сколько то же самое на прошлой неделе.
+    INTEREST_SCORE_DECAY_ENABLED: bool = True
+    INTEREST_SCORE_DECAY_HALF_LIFE_HOURS: float = Field(default=168.0, gt=0.0)  # 7 дней
 
     # Персистентная статистика качества источников/доменов копится сама на каждом обычном
     # ingestion-прогоне, а не только через ручной tests/test_source_quality.py.

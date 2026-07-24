@@ -1,8 +1,10 @@
 """
 Interest Score — числовой сигнал интереса пользователя к конкретной Story,
-считается из накопленного UserAction. Пока это простая взвешенная сумма,
-учитывает не только явный
-лайк/дизлайк, но и неявное поведение (дочитал ли, сразу ли закрыл).
+считается из накопленного UserAction: взвешенная сумма явных и неявных
+сигналов вовлечённости (лайк/дизлайк/закладка/дочитал/сразу закрыл),
+домноженная на экспоненциальное затухание по времени последнего действия
+(см. INTEREST_SCORE_DECAY_* в settings.py) — учитывает не только явный
+лайк/дизлайк, но и неявное поведение, и то, насколько оно свежее.
 
 Этот же модуль содержит итоговую формулу персонализации ленты —
 compute_personalized_score — которая объединяет явные предпочтения,
@@ -23,11 +25,18 @@ from app.core.models import UserAction
 _MAX_PLAUSIBLE_TOPIC_AFFINITY = settings.INTEREST_SCORE_LIKE + settings.INTEREST_SCORE_COMPLETED_READ
 
 
-def compute_interest_score(action: UserAction) -> int:
+def compute_interest_score(action: UserAction, now: datetime | None = None) -> float:
     """
     Считает Interest Score для одного UserAction. Сигналы независимы и
     складываются — пользователь одновременно может и лайкнуть, и добавить в
     закладки, и дочитать один и тот же материал.
+
+    Если INTEREST_SCORE_DECAY_ENABLED — сумма домножается на экспоненциально
+    затухающий по UserAction.updated_at множитель (та же формула, что и
+    compute_freshness): вовлечённость месячной давности не должна значить
+    столько же для персонализации, сколько вчерашняя. Множитель применяется
+    поверх уже сохранённых сырых сигналов — сам UserAction не переписывается
+    и не теряет исходные данные.
     """
     score = 0
 
@@ -48,7 +57,13 @@ def compute_interest_score(action: UserAction) -> int:
     ):
         score += settings.INTEREST_SCORE_QUICK_CLOSE
 
-    return score
+    if not settings.INTEREST_SCORE_DECAY_ENABLED:
+        return float(score)
+
+    now = now or datetime.utcnow()
+    age_hours = max((now - action.updated_at).total_seconds() / 3600, 0.0)
+    decay = 0.5 ** (age_hours / settings.INTEREST_SCORE_DECAY_HALF_LIFE_HOURS)
+    return score * decay
 
 
 def compute_freshness(published_at: datetime, now: datetime | None = None) -> float:
