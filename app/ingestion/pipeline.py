@@ -12,8 +12,8 @@ from app.ingestion.downloader import downloader
 from app.ingestion.extractor import extract_content
 from app.ingestion.hashing import generate_content_hash
 from app.ingestion.language import detect_language
-from app.processing.keywords import extract_keywords
-from app.processing.ner import extract_entities
+from app.processing.keywords import extract_keywords, extract_keywords_batch
+from app.processing.ner import extract_entities, extract_entities_batch
 from app.storage.postgres import get_db
 from app.storage.redis import redis_client
 from app.storage.repositories.article_repository import ArticleRepository
@@ -56,7 +56,8 @@ async def process_articles(
 
     # Publish Russian articles immediately. AI summaries are added later by the
     # enrichment phase, so users do not wait for every model call before seeing news.
-    _save_articles(
+    await asyncio.to_thread(
+        _save_articles,
         russian_articles,
         processed,
         progress_callback,
@@ -88,7 +89,8 @@ async def process_articles(
             translated_articles.extend(translated_batch)
         for article in translated_articles:
             article["language"] = "ru"
-        _save_articles(
+        await asyncio.to_thread(
+            _save_articles,
             translated_articles,
             processed,
             progress_callback,
@@ -223,6 +225,26 @@ def _enrich_article(text: str | None, title: str) -> tuple[list[str] | None, lis
     return keywords, entities
 
 
+def _enrich_articles_batch(texts: list[str | None]) -> tuple[list[list[str] | None], list[list[dict] | None]]:
+    """
+    Батч-версия _enrich_article для всей пачки статей разом — один вызов
+    KeyBERT и один проход spaCy nlp.pipe() вместо N отдельных model-вызовов
+    (по одному на статью). Это самый медленный последовательный участок
+    discovery-цикла: раньше _save_articles обрабатывала статьи строго по
+    одной, и на каждую уходило по отдельному вызову двух моделей.
+
+    Дубликаты (по URL/hash) всё равно отсеются ниже в _save_articles перед
+    вставкой — обогащение пары статей, которые в итоге окажутся
+    дубликатами, на порядок дешевле, чем N отдельных вызовов модели вместо
+    одного батча, поэтому фильтровать их здесь заранее не нужно.
+    """
+    if not settings.ARTICLE_ENRICHMENT_ENABLED:
+        return [None] * len(texts), [None] * len(texts)
+    keywords_batch = extract_keywords_batch(texts, limit=settings.KEYWORDS_PER_ARTICLE)
+    entities_batch = extract_entities_batch(texts, limit=settings.ENTITIES_PER_ARTICLE)
+    return keywords_batch, entities_batch
+
+
 def _save_articles(
     articles: list[dict],
     processed: list[dict],
@@ -232,6 +254,8 @@ def _save_articles(
     progress_span: int,
 ) -> None:
     total = max(len(articles), 1)
+    keywords_batch, entities_batch = _enrich_articles_batch([extracted.get("text") for extracted in articles])
+
     for position, extracted in enumerate(articles, start=1):
         url = extracted["url"]
 
@@ -264,7 +288,7 @@ def _save_articles(
                 summary_generated_by = extracted.get("summary_generated_by") or (
                     "ai" if extracted.get("summary") else "extractive"
                 )
-                keywords, entities = _enrich_article(extracted.get("text"), title)
+                keywords, entities = keywords_batch[position - 1], entities_batch[position - 1]
                 db_article = Article(
                     url=extracted["url"],
                     title=title,

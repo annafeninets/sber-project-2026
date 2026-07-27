@@ -44,6 +44,39 @@ def _get_nlp():
     return _nlp
 
 
+def extract_entities_batch(texts: list[str | None], limit: int = 10) -> list[list[dict[str, str]] | None]:
+    """
+    Батч-версия: один проход spaCy nlp.pipe() по всей пачке текстов сразу,
+    вместо N отдельных вызовов nlp(text) — pipe() заметно быстрее за счёт
+    внутренней batched-обработки (тот же выигрыш, что и у
+    extract_keywords_batch для KeyBERT). Возвращает список той же длины и
+    порядка, что texts; None для пустых/слишком коротких элементов.
+    """
+    eligible = [(i, text[:5000]) for i, text in enumerate(texts) if text and len(text.strip()) >= 30]
+    results: list[list[dict[str, str]] | None] = [None] * len(texts)
+    if not eligible:
+        return results
+
+    indices, docs_text = zip(*eligible, strict=True)
+    try:
+        processed_docs = list(_get_nlp().pipe(docs_text, batch_size=settings.SPACY_PIPE_BATCH_SIZE))
+    except Exception as exc:
+        logger.warning(f"spaCy batch NER failed: {exc}")
+        return results
+
+    for idx, doc in zip(indices, processed_docs, strict=True):
+        counts: Counter[tuple[str, str]] = Counter()
+        for ent in doc.ents:
+            span = ent.text.strip()
+            if not span:
+                continue
+            entity_type = _LABEL_MAP.get(ent.label_, "MISC")
+            counts[(span, entity_type)] += 1
+        ranked = sorted(counts.items(), key=lambda item: item[1], reverse=True)
+        results[idx] = [{"text": span, "type": entity_type} for (span, entity_type), _count in ranked[:limit]] or None
+    return results
+
+
 def extract_entities(text: str, limit: int = 10) -> list[dict[str, str]]:
     """
     Возвращает до ``limit`` уникальных сущностей вида {"text": ..., "type":
@@ -51,23 +84,9 @@ def extract_entities(text: str, limit: int = 10) -> list[dict[str, str]]:
     (по убыванию). Пустой список для пустого/слишком короткого текста, и
     если модель почему-то не загрузилась/упала — обогащение не должно
     ронять сохранение статьи.
+
+    Тонкая обёртка над extract_entities_batch для одного текста — при
+    обработке пачки статей (см. app.ingestion.pipeline._save_articles)
+    используйте extract_entities_batch напрямую, не эту функцию в цикле.
     """
-    if not text or len(text.strip()) < 30:
-        return []
-
-    try:
-        doc = _get_nlp()(text[:5000])
-    except Exception as exc:
-        logger.warning(f"spaCy NER failed: {exc}")
-        return []
-
-    counts: Counter[tuple[str, str]] = Counter()
-    for ent in doc.ents:
-        span = ent.text.strip()
-        if not span:
-            continue
-        entity_type = _LABEL_MAP.get(ent.label_, "MISC")
-        counts[(span, entity_type)] += 1
-
-    ranked = sorted(counts.items(), key=lambda item: item[1], reverse=True)
-    return [{"text": span, "type": entity_type} for (span, entity_type), _count in ranked[:limit]]
+    return extract_entities_batch([text], limit=limit)[0] or []

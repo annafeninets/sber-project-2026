@@ -120,6 +120,10 @@ class Settings(BaseSettings):
     KEYWORDS_PER_ARTICLE: int = Field(default=8, ge=1, le=30)
     ENTITIES_PER_ARTICLE: int = Field(default=10, ge=1, le=30)
     SPACY_MODEL_NAME: str = "ru_core_news_sm"
+    # Размер внутреннего чанка для nlp.pipe() в extract_entities_batch —
+    # не влияет на корректность, только на то, сколько текстов spaCy
+    # обрабатывает за один внутренний проход.
+    SPACY_PIPE_BATCH_SIZE: int = Field(default=32, ge=1, le=256)
 
     # Мульти-лейбл разметка Story фиксированным справочником canonical_topics
     # (20 системных тем) — для карточки AI Feed и персонального фильтра
