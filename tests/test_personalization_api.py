@@ -74,8 +74,12 @@ def test_delete_trigger_404_when_not_owned_or_missing(monkeypatch) -> None:
 
 
 def test_list_notifications_maps_read_at_to_boolean(monkeypatch) -> None:
-    unread = SimpleNamespace(id=1, story_id=10, message="Новое обновление", read_at=None, created_at=datetime.utcnow())
-    read = SimpleNamespace(id=2, story_id=11, message="Другое", read_at=datetime.utcnow(), created_at=datetime.utcnow())
+    unread = SimpleNamespace(
+        id=1, story_id=10, message="Новое обновление", read_at=None, clicked_at=None, created_at=datetime.utcnow()
+    )
+    read = SimpleNamespace(
+        id=2, story_id=11, message="Другое", read_at=datetime.utcnow(), clicked_at=None, created_at=datetime.utcnow()
+    )
 
     class NotifRepo:
         def __init__(self, db):
@@ -90,6 +94,7 @@ def test_list_notifications_maps_read_at_to_boolean(monkeypatch) -> None:
 
     assert result[0]["read"] is False
     assert result[1]["read"] is True
+    assert result[0]["clicked"] is False
 
 
 def test_mark_notification_read_404_when_not_found(monkeypatch) -> None:
@@ -105,6 +110,58 @@ def test_mark_notification_read_404_when_not_found(monkeypatch) -> None:
     with pytest.raises(HTTPException) as exc_info:
         main.mark_notification_read(999, user=_user(1), db=object())
     assert exc_info.value.status_code == 404
+
+
+def test_mark_notification_clicked_maps_response_and_flags_clicked_true(monkeypatch) -> None:
+    clicked = SimpleNamespace(
+        id=1, story_id=10, message="Новое обновление", read_at=datetime.utcnow(), clicked_at=datetime.utcnow(), created_at=datetime.utcnow()
+    )
+
+    class NotifRepo:
+        def __init__(self, db):
+            pass
+
+        def mark_clicked(self, notification_id, user_id):
+            assert notification_id == 1
+            assert user_id == 1
+            return clicked
+
+    monkeypatch.setattr(main, "NotificationRepository", NotifRepo)
+
+    result = main.mark_notification_clicked(1, user=_user(1), db=object())
+
+    assert result["clicked"] is True
+    assert result["read"] is True
+
+
+def test_mark_notification_clicked_404_when_not_found(monkeypatch) -> None:
+    class NotifRepo:
+        def __init__(self, db):
+            pass
+
+        def mark_clicked(self, notification_id, user_id):
+            return None
+
+    monkeypatch.setattr(main, "NotificationRepository", NotifRepo)
+
+    with pytest.raises(HTTPException) as exc_info:
+        main.mark_notification_clicked(999, user=_user(1), db=object())
+    assert exc_info.value.status_code == 404
+
+
+def test_notification_engagement_stats_maps_snake_case_to_camel_case(monkeypatch) -> None:
+    class NotifRepo:
+        def __init__(self, db):
+            pass
+
+        def get_engagement_stats(self):
+            return {"total": 20, "clicked": 5, "click_rate": 0.25, "clicked_and_opened_story": 4}
+
+    monkeypatch.setattr(main, "NotificationRepository", NotifRepo)
+
+    result = main.get_notification_engagement_stats(_user=_user(1), db=object())
+
+    assert result == {"total": 20, "clicked": 5, "clickRate": 0.25, "clickedAndOpenedStory": 4}
 
 
 # --- /digests/{type}/latest ---

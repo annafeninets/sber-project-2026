@@ -204,7 +204,17 @@ class NotificationResponse(BaseModel):
     story_id: str = Field(alias="storyId")
     message: str
     read: bool
+    clicked: bool
     created_at: datetime = Field(alias="createdAt")
+
+
+class NotificationEngagementStatsResponse(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    total: int
+    clicked: int
+    click_rate: float = Field(alias="clickRate")
+    clicked_and_opened_story: int = Field(alias="clickedAndOpenedStory")
 
 
 class DigestResponse(BaseModel):
