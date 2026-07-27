@@ -117,7 +117,7 @@ class TopicRepository(BaseRepository):
             # не даёт использовать обычный B-tree индекс (full scan по всем
             # статьям темы на каждый запрос, ещё и по самому длинному полю).
             # Теперь на Postgres — full-text search по GIN-индексированной
-            # search_vector (см. миграцию c1f5a2e9b7d3). websearch_to_tsquery,
+            # search_vector (см. миграцию f443037dab41). websearch_to_tsquery,
             # а не plainto_tsquery — понимает "фразы в кавычках", -исключения
             # и OR, привычные пользователю поисковой строки, и не падает на
             # произвольной пунктуации так, как это делает to_tsquery.
