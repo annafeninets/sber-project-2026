@@ -30,6 +30,13 @@ class ArticleRepository(BaseRepository):
     def get_by_id(self, article_id: int) -> Article | None:
         return self.db.get(Article, article_id)
 
+    def get_by_ids(self, article_ids: list[int]) -> dict[int, Article]:
+        """Один batch-запрос вместо N отдельных get_by_id — для /search, где на каждый хит из Qdrant нужна статья из Postgres."""
+        if not article_ids:
+            return {}
+        stmt = select(Article).where(Article.id.in_(article_ids))
+        return {article.id: article for article in self.db.execute(stmt).scalars().all()}
+
     def list_recent(self, limit: int = 100) -> Sequence[Article]:
         stmt = select(Article).order_by(Article.created_at.desc()).limit(limit)
         return self.db.execute(stmt).scalars().all()
