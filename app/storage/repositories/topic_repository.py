@@ -113,15 +113,32 @@ class TopicRepository(BaseRepository):
         effective_date = func.coalesce(Article.published_date, Article.created_at)
         filters = [TopicArticle.topic_id == topic_id, Article.language == "ru"]
         if query and query.strip():
-            escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-            pattern = f"%{escaped}%"
-            filters.append(
-                or_(
-                    Article.title.ilike(pattern, escape="\\"),
-                    Article.summary.ilike(pattern, escape="\\"),
-                    Article.content.ilike(pattern, escape="\\"),
+            # Было: ILIKE '%query%' по title/summary/content — ведущий "%"
+            # не даёт использовать обычный B-tree индекс (full scan по всем
+            # статьям темы на каждый запрос, ещё и по самому длинному полю).
+            # Теперь на Postgres — full-text search по GIN-индексированной
+            # search_vector (см. миграцию c1f5a2e9b7d3). websearch_to_tsquery,
+            # а не plainto_tsquery — понимает "фразы в кавычках", -исключения
+            # и OR, привычные пользователю поисковой строки, и не падает на
+            # произвольной пунктуации так, как это делает to_tsquery.
+            #
+            # На других диалектах (SQLite в юнит-тестах — tsvector/
+            # websearch_to_tsquery там физически не существуют) — старый
+            # ILIKE-фолбэк: он медленнее, но юнит-тесты гоняются на
+            # in-memory SQLite ради скорости и простоты, а не ради
+            # реалистичной производительности поиска.
+            if self.db.get_bind().dialect.name == "postgresql":
+                filters.append(Article.search_vector.op("@@")(func.websearch_to_tsquery("russian", query.strip())))
+            else:
+                escaped = query.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                pattern = f"%{escaped}%"
+                filters.append(
+                    or_(
+                        Article.title.ilike(pattern, escape="\\"),
+                        Article.summary.ilike(pattern, escape="\\"),
+                        Article.content.ilike(pattern, escape="\\"),
+                    )
                 )
-            )
         if source:
             filters.append(Article.source == source)
         if published_from:

@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
@@ -28,6 +29,17 @@ class Article(Base):
     summary_generated_by: Mapped[str] = mapped_column(String(20), default="extractive")
     keywords: Mapped[list[str] | None] = mapped_column(JSON, nullable=True)
     entities: Mapped[list[dict] | None] = mapped_column(JSON, nullable=True)
+    # STORED generated column (см. миграцию f443037dab41) — Postgres сам
+    # пересчитывает её на каждый INSERT/UPDATE title/summary/content, в
+    # Python эта колонка никогда не устанавливается явно (иначе Postgres
+    # отверг бы INSERT/UPDATE с явным значением для generated-колонки).
+    # TSVECTOR — только Postgres; на SQLite (юнит-тесты с in-memory БД) та же
+    # колонка рендерится как обычный TEXT — там нет полнотекстового индекса,
+    # но и не нужен: тесты не проверяют сам поиск, а с in-memory create_all
+    # запросы FTS туда не идут вовсе.
+    search_vector: Mapped[str | None] = mapped_column(
+        TSVECTOR().with_variant(Text(), "sqlite"), nullable=True, deferred=True
+    )
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
@@ -320,6 +332,11 @@ class Notification(Base):
     message: Mapped[str] = mapped_column(String(500))
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, index=True)
     read_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Отдельно от read_at ("отметил как прочитанное" в списке уведомлений):
+    # clicked_at — пользователь реально перешёл по уведомлению к Story.
+    # Без этого сигнала нечем измерить, работает ли Trigger Engine, а не
+    # просто шумит — см. NotificationRepository.get_engagement_stats.
+    clicked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
 
 class Digest(Base):
