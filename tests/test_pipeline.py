@@ -278,3 +278,126 @@ def test_update_article_importance_respects_auto_demoted_source_types(monkeypatc
     monkeypatch.setattr(pipeline.settings, "SOURCE_QUALITY_AUTO_ACTION_ENABLED", True)
     pipeline._update_article_importance([1])
     assert article_a.importance_score <= 0.35
+
+
+# --------------------------------------------------------------------------
+# app.pipeline._repair_pending_embeddings — батчит эмбеддинг/Qdrant так же,
+# как _index_articles, вместо одного вызова каждой модели на статью.
+# --------------------------------------------------------------------------
+
+
+class FakeArticleRepositoryForRepair:
+    def __init__(self, db):
+        pass
+
+    def list_without_embedding(self, limit=100):
+        return self.pending
+
+    def update_embedding(self, article_id, embedding_id):
+        self.updated.append((article_id, embedding_id))
+
+
+def _install_repair_fakes(monkeypatch, pending, update_embedding_side_effect=None):
+    FakeArticleRepositoryForRepair.pending = pending
+    FakeArticleRepositoryForRepair.updated = []
+    if update_embedding_side_effect:
+        FakeArticleRepositoryForRepair.update_embedding = update_embedding_side_effect
+    monkeypatch.setattr(pipeline, "ArticleRepository", FakeArticleRepositoryForRepair)
+    monkeypatch.setattr(pipeline, "get_db", lambda: nullcontext(object()))
+    return FakeArticleRepositoryForRepair
+
+
+def test_repair_pending_embeddings_batches_model_and_qdrant_calls(monkeypatch) -> None:
+    pending = [
+        SimpleNamespace(id=1, content="Текст первой статьи", title="Первая", url="u1", source="s", language="ru", original_language="ru"),
+        SimpleNamespace(id=2, content="Текст второй статьи", title="Вторая", url="u2", source="s", language="ru", original_language="ru"),
+    ]
+    repo_cls = _install_repair_fakes(monkeypatch, pending)
+
+    embeddings_calls = []
+    qdrant_calls = []
+    monkeypatch.setattr(
+        pipeline,
+        "embedding_model",
+        SimpleNamespace(get_embeddings=lambda texts: embeddings_calls.append(texts) or [[0.1], [0.2]]),
+    )
+    monkeypatch.setattr(
+        pipeline,
+        "qdrant_client",
+        SimpleNamespace(add_articles=lambda batch: qdrant_calls.append(batch) or ["point-1", "point-2"]),
+    )
+
+    pipeline._repair_pending_embeddings(skip_ids=set())
+
+    assert len(embeddings_calls) == 1  # один вызов модели на весь батч, не два
+    assert embeddings_calls[0] == ["Текст первой статьи", "Текст второй статьи"]
+    assert len(qdrant_calls) == 1  # один вызов Qdrant на весь батч, не два
+    assert [item["article_id"] for item in qdrant_calls[0]] == [1, 2]
+    assert repo_cls.updated == [(1, "point-1"), (2, "point-2")]
+
+
+def test_repair_pending_embeddings_respects_skip_ids(monkeypatch) -> None:
+    pending = [
+        SimpleNamespace(id=1, content="текст", title="t", url="u1", source="s", language="ru", original_language="ru"),
+        SimpleNamespace(id=2, content="текст", title="t", url="u2", source="s", language="ru", original_language="ru"),
+    ]
+    repo_cls = _install_repair_fakes(monkeypatch, pending)
+    monkeypatch.setattr(
+        pipeline, "embedding_model", SimpleNamespace(get_embeddings=lambda texts: [[0.1] for _ in texts])
+    )
+    monkeypatch.setattr(pipeline, "qdrant_client", SimpleNamespace(add_articles=lambda batch: [f"p{i}" for i in range(len(batch))]))
+
+    pipeline._repair_pending_embeddings(skip_ids={1})
+
+    assert [article_id for article_id, _ in repo_cls.updated] == [2]
+
+
+def test_repair_pending_embeddings_does_nothing_when_no_pending_articles(monkeypatch) -> None:
+    _install_repair_fakes(monkeypatch, pending=[])
+
+    def exploding(*args, **kwargs):
+        raise AssertionError("model/Qdrant must not be called when there is nothing to repair")
+
+    monkeypatch.setattr(pipeline, "embedding_model", SimpleNamespace(get_embeddings=exploding))
+    monkeypatch.setattr(pipeline, "qdrant_client", SimpleNamespace(add_articles=exploding))
+
+    pipeline._repair_pending_embeddings(skip_ids=set())  # не должно упасть
+
+
+def test_repair_pending_embeddings_swallows_whole_batch_failure(monkeypatch) -> None:
+    """Если упал сам батч-вызов (эмбеддинг или Qdrant), функция не падает — статьи просто попадут в следующий вызов."""
+    pending = [SimpleNamespace(id=1, content="текст", title="t", url="u1", source="s", language="ru", original_language="ru")]
+    repo_cls = _install_repair_fakes(monkeypatch, pending)
+
+    def broken_get_embeddings(texts):
+        raise RuntimeError("model not loaded")
+
+    monkeypatch.setattr(pipeline, "embedding_model", SimpleNamespace(get_embeddings=broken_get_embeddings))
+    monkeypatch.setattr(pipeline, "qdrant_client", SimpleNamespace(add_articles=lambda batch: ["p1"]))
+
+    pipeline._repair_pending_embeddings(skip_ids=set())  # не должно упасть
+
+    assert repo_cls.updated == []
+
+
+def test_repair_pending_embeddings_continues_after_one_articles_update_fails(monkeypatch) -> None:
+    """Батч посчитан один раз, но запись в Postgres — всё ещё по статье; падение на одной не должно останавливать остальные."""
+    pending = [
+        SimpleNamespace(id=1, content="текст", title="t", url="u1", source="s", language="ru", original_language="ru"),
+        SimpleNamespace(id=2, content="текст", title="t", url="u2", source="s", language="ru", original_language="ru"),
+    ]
+
+    def flaky_update_embedding(self, article_id, embedding_id):
+        if article_id == 1:
+            raise RuntimeError("db write failed")
+        self.updated.append((article_id, embedding_id))
+
+    repo_cls = _install_repair_fakes(monkeypatch, pending, update_embedding_side_effect=flaky_update_embedding)
+    monkeypatch.setattr(
+        pipeline, "embedding_model", SimpleNamespace(get_embeddings=lambda texts: [[0.1] for _ in texts])
+    )
+    monkeypatch.setattr(pipeline, "qdrant_client", SimpleNamespace(add_articles=lambda batch: ["p1", "p2"]))
+
+    pipeline._repair_pending_embeddings(skip_ids=set())  
+
+    assert repo_cls.updated == [(2, "p2")]
