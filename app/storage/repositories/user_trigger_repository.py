@@ -56,3 +56,14 @@ class UserTriggerRepository(BaseRepository):
         """
         stmt = select(UserTrigger.user_id).where(UserTrigger.topic_id == topic_id)
         return list(self.db.execute(stmt).scalars().all())
+
+    def list_topic_ids_for_user(self, user_id: int) -> set[int]:
+        """
+        Обратный индекс для формулы персонализации
+        (app.personalization.compute_personalized_score): все topic_id,
+        за которыми пользователь явно следит через триггер, разом на всю
+        ленту — как и подписки (UserRepository.list_topics), без
+        join на Topic, он тут не нужен.
+        """
+        stmt = select(UserTrigger.topic_id).where(UserTrigger.user_id == user_id)
+        return set(self.db.execute(stmt).scalars().all())

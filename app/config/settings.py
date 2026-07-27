@@ -223,6 +223,10 @@ class Settings(BaseSettings):
     # Экспоненциальное затухание свежести: через столько часов после
     # publishedAt сигнал свежести падает вдвое.
     PERSONALIZATION_FRESHNESS_HALF_LIFE_HOURS: float = Field(default=18.0, gt=0.0)
+    # Explicit-сигнал для простой подписки на топик (UserTopic) без
+    # UserTrigger — доля от полного веса (1.0), который даёт триггер.
+    # См. app.personalization.compute_personalized_score.
+    PERSONALIZATION_EXPLICIT_SUBSCRIBED_SCORE: float = Field(default=0.6, ge=0.0, le=1.0)
 
     @model_validator(mode="after")
     def validate_production_secrets(self):

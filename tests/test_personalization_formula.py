@@ -34,6 +34,7 @@ def _score(monkeypatch, **overrides):
         story_topic_ids=[],
         story_topic_id=None,
         subscribed_topic_ids=set(),
+        triggered_topic_ids=set(),
         topic_affinity={},
         now=_NOW,
     )
@@ -68,12 +69,6 @@ def test_freshness_approaches_zero_for_very_old_stories(monkeypatch) -> None:
 # --- compute_personalized_score: explicit ---
 
 
-def test_explicit_contributes_full_weight_when_subscribed_to_the_story_topic(monkeypatch) -> None:
-    _weights(monkeypatch, explicit=2.0, interest=0.0, freshness=0.0, relevance=0.0)
-    score = _score(monkeypatch, story_topic_id=7, subscribed_topic_ids={7})
-    assert score == 2.0
-
-
 def test_explicit_contributes_nothing_when_not_subscribed(monkeypatch) -> None:
     _weights(monkeypatch, explicit=2.0, interest=0.0, freshness=0.0, relevance=0.0)
     score = _score(monkeypatch, story_topic_id=7, subscribed_topic_ids={99})
@@ -84,6 +79,36 @@ def test_explicit_contributes_nothing_when_story_has_no_discovery_topic(monkeypa
     _weights(monkeypatch, explicit=2.0, interest=0.0, freshness=0.0, relevance=0.0)
     score = _score(monkeypatch, story_topic_id=None, subscribed_topic_ids={7})
     assert score == 0.0
+
+
+def test_explicit_contributes_full_weight_when_user_has_a_trigger_on_the_story_topic(monkeypatch) -> None:
+    """
+    UserTrigger ("следить за темой") — самый сильный явный сигнал, сильнее
+    просто подписки на топик в ленте. Даёт полный вес, даже без подписки.
+    """
+    _weights(monkeypatch, explicit=2.0, interest=0.0, freshness=0.0, relevance=0.0)
+    score = _score(monkeypatch, story_topic_id=7, subscribed_topic_ids=set(), triggered_topic_ids={7})
+    assert score == 2.0
+
+
+def test_explicit_contributes_a_lesser_score_for_plain_subscription_without_a_trigger(monkeypatch) -> None:
+    """Подписка без триггера — тоже явный сигнал, но слабее полного веса."""
+    monkeypatch.setattr(settings, "PERSONALIZATION_EXPLICIT_SUBSCRIBED_SCORE", 0.6)
+    _weights(monkeypatch, explicit=2.0, interest=0.0, freshness=0.0, relevance=0.0)
+    score = _score(monkeypatch, story_topic_id=7, subscribed_topic_ids={7}, triggered_topic_ids=set())
+    assert score == pytest.approx(1.2)  # 2.0 * 0.6
+
+
+def test_explicit_does_not_double_count_subscription_and_trigger_together(monkeypatch) -> None:
+    """
+    Подписка и триггер на один и тот же топик — не складываются: это один и
+    тот же по сути сигнал ("мне интересна эта тема"), берётся максимум
+    (полный вес от триггера), а не сумма 1.0 + 0.6.
+    """
+    monkeypatch.setattr(settings, "PERSONALIZATION_EXPLICIT_SUBSCRIBED_SCORE", 0.6)
+    _weights(monkeypatch, explicit=2.0, interest=0.0, freshness=0.0, relevance=0.0)
+    score = _score(monkeypatch, story_topic_id=7, subscribed_topic_ids={7}, triggered_topic_ids={7})
+    assert score == 2.0
 
 
 # --- compute_personalized_score: interest ---
@@ -160,7 +185,7 @@ def test_all_four_components_sum_together(monkeypatch) -> None:
         trust_score=1.0,  # relevance = 1.0
         story_topic_ids=[1],
         story_topic_id=7,
-        subscribed_topic_ids={7},  # explicit = 1.0
+        triggered_topic_ids={7},  # explicit = 1.0 (full weight, via trigger not plain subscription)
         topic_affinity={1: max_affinity},  # interest = 1.0
     )
     assert score == pytest.approx(4.0)
