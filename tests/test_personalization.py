@@ -2,7 +2,7 @@ from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 from app.config.settings import settings
-from app.personalization import compute_interest_score
+from app.personalization import compute_interest_score, compute_personalized_score
 
 _NOW = datetime(2026, 1, 1, 12, 0, 0)
 
@@ -104,3 +104,118 @@ def test_decay_never_amplifies_a_negative_score_into_a_positive_one(monkeypatch)
     monkeypatch.setattr(settings, "INTEREST_SCORE_DECAY_HALF_LIFE_HOURS", 168.0)
     action = _action(disliked=True, updated_at=_NOW - timedelta(hours=168))
     assert compute_interest_score(action, now=_NOW) == -2.5
+
+# --- compute_personalized_score ---
+
+
+def _base_kwargs(**overrides):
+    defaults = dict(
+        published_at=_NOW,
+        trust_score=0.5,
+        story_topic_ids=[],
+        story_topic_id=None,
+        subscribed_topic_ids=set(),
+        triggered_topic_ids=set(),
+        topic_affinity={},
+        now=_NOW,
+    )
+    defaults.update(overrides)
+    return defaults
+
+
+def test_trigger_outranks_plain_subscription(monkeypatch) -> None:
+    """
+    UserTrigger ("следить за темой") — более сильный явный сигнал, чем
+    просто подписка на топик в ленте: обе истории одинаковы во всём, кроме
+    explicit-сигнала, и триггерная должна получить более высокий рейтинг.
+    """
+    monkeypatch.setattr(settings, "PERSONALIZATION_EXPLICIT_SUBSCRIBED_SCORE", 0.6)
+
+    subscribed_only = compute_personalized_score(
+        **_base_kwargs(story_topic_id=1, subscribed_topic_ids={1}, triggered_topic_ids=set())
+    )
+    triggered = compute_personalized_score(
+        **_base_kwargs(story_topic_id=1, subscribed_topic_ids=set(), triggered_topic_ids={1})
+    )
+
+    assert triggered > subscribed_only
+
+
+def test_trigger_and_subscription_together_do_not_stack_beyond_trigger_alone() -> None:
+    """Один и тот же смысловой сигнал ("мне интересна эта тема") не должен складываться дважды."""
+    both = compute_personalized_score(
+        **_base_kwargs(story_topic_id=1, subscribed_topic_ids={1}, triggered_topic_ids={1})
+    )
+    trigger_only = compute_personalized_score(
+        **_base_kwargs(story_topic_id=1, subscribed_topic_ids=set(), triggered_topic_ids={1})
+    )
+
+    assert both == trigger_only
+
+
+def test_no_explicit_signal_when_topic_is_neither_subscribed_nor_triggered() -> None:
+    with_signal = compute_personalized_score(
+        **_base_kwargs(story_topic_id=1, subscribed_topic_ids={1}, triggered_topic_ids=set())
+    )
+    without_signal = compute_personalized_score(
+        **_base_kwargs(story_topic_id=1, subscribed_topic_ids=set(), triggered_topic_ids=set())
+    )
+
+    assert without_signal < with_signal
+
+
+def test_no_topic_at_all_gives_zero_explicit_component() -> None:
+    """story_topic_id=None (история без топика) не должна давать explicit-бонус ни от чего."""
+    score = compute_personalized_score(
+        **_base_kwargs(story_topic_id=None, subscribed_topic_ids={1}, triggered_topic_ids={1})
+    )
+    baseline = compute_personalized_score(**_base_kwargs(story_topic_id=None))
+
+    assert score == baseline
+
+
+def test_higher_topic_affinity_increases_score() -> None:
+    low = compute_personalized_score(**_base_kwargs(story_topic_ids=[1], topic_affinity={1: 0.0}))
+    high = compute_personalized_score(**_base_kwargs(story_topic_ids=[1], topic_affinity={1: 5.0}))
+
+    assert high > low
+
+
+def test_topic_affinity_uses_max_across_matched_topics_not_average() -> None:
+    """Одной интересной темы из нескольких достаточно, чтобы поднять историю — не усредняется с незаинтересными."""
+    one_good_topic = compute_personalized_score(
+        **_base_kwargs(story_topic_ids=[1, 2], topic_affinity={1: 7.0, 2: -7.0})
+    )
+    both_neutral = compute_personalized_score(**_base_kwargs(story_topic_ids=[1, 2], topic_affinity={1: 0.0, 2: 0.0}))
+
+    assert one_good_topic > both_neutral
+
+
+def test_negative_topic_affinity_lowers_score_below_neutral() -> None:
+    neutral = compute_personalized_score(**_base_kwargs(story_topic_ids=[1], topic_affinity={}))
+    disliked_topic = compute_personalized_score(**_base_kwargs(story_topic_ids=[1], topic_affinity={1: -100.0}))
+
+    assert disliked_topic < neutral
+
+
+def test_fresher_story_scores_higher_than_older_one() -> None:
+    fresh = compute_personalized_score(**_base_kwargs(published_at=_NOW))
+    old = compute_personalized_score(**_base_kwargs(published_at=_NOW - timedelta(days=30)))
+
+    assert fresh > old
+
+
+def test_higher_trust_score_increases_final_score() -> None:
+    trusted = compute_personalized_score(**_base_kwargs(trust_score=1.0))
+    untrusted = compute_personalized_score(**_base_kwargs(trust_score=0.0))
+
+    assert trusted > untrusted
+
+
+def test_zero_weight_disables_that_signals_contribution(monkeypatch) -> None:
+    monkeypatch.setattr(settings, "PERSONALIZATION_WEIGHT_RELEVANCE", 0.0)
+
+    trusted = compute_personalized_score(**_base_kwargs(trust_score=1.0))
+    untrusted = compute_personalized_score(**_base_kwargs(trust_score=0.0))
+
+    assert trusted == untrusted
