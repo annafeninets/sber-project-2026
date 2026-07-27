@@ -96,12 +96,17 @@ def extract_keywords_batch(texts: list[str | None], limit: int = 8) -> list[list
             batch_pairs = [cast("list[tuple[str, float]]", raw_result)]
         else:
             batch_pairs = cast("list[list[tuple[str, float]]]", raw_result)
+
+        # strict=True здесь внутри try намеренно: некоторые версии KeyBERT
+        # в редких случаях могут вернуть список другой длины, чем docs.
+        # Обогащение не должно ронять весь _save_articles/discovery-цикл —
+        # при любом расхождении длины просто возвращаем None по всей
+        # пачке, как и при прочих ошибках модели (см. except ниже).
+        for idx, pairs in zip(indices, batch_pairs, strict=True):
+            results[idx] = [phrase for phrase, _score in pairs] or None
     except Exception as exc:
         logger.warning(f"KeyBERT batch keyword extraction failed: {exc}")
-        return results
-
-    for idx, pairs in zip(indices, batch_pairs, strict=True):
-        results[idx] = [phrase for phrase, _score in pairs] or None
+        return [None] * len(texts)
     return results
 
 
