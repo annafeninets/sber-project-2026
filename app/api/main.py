@@ -22,6 +22,7 @@ from app.core.schemas import (
     DigestResponse,
     LoginRequest,
     NewsItemResponse,
+    NotificationEngagementStatsResponse,
     NotificationResponse,
     PaginatedNewsResponse,
     PasswordChangeRequest,
@@ -257,7 +258,7 @@ def change_password(
 
 
 @app.get("/articles")
-async def get_articles(
+def get_articles(
     limit: int = 50,
     source: str | None = None,
     _user: User = Depends(get_current_user),
@@ -268,7 +269,7 @@ async def get_articles(
 
 
 @app.get("/articles/{article_id}", response_model=ArticleResponse)
-async def get_article(article_id: int, _user: User = Depends(get_current_user), db=Depends(get_db)):
+def get_article(article_id: int, _user: User = Depends(get_current_user), db=Depends(get_db)):
     article = ArticleRepository(db).get_by_id(article_id)
     if not article or article.language != "ru":
         raise HTTPException(status_code=404, detail="Article not found")
@@ -276,7 +277,7 @@ async def get_article(article_id: int, _user: User = Depends(get_current_user), 
 
 
 @app.get("/stories")
-async def get_stories(
+def get_stories(
     limit: int = 20,
     topic: int | None = None,
     user: User = Depends(get_current_user),
@@ -363,7 +364,7 @@ async def get_stories(
 
 
 @app.get("/stories/{story_id}")
-async def get_story(story_id: int, user: User = Depends(get_current_user), db=Depends(get_db)):
+def get_story(story_id: int, user: User = Depends(get_current_user), db=Depends(get_db)):
     story_repo = StoryRepository(db)
     story = story_repo.get_visible_by_id(story_id, user.id)
     if not story:
@@ -505,7 +506,7 @@ def update_story_action(
 
 
 @app.get("/search")
-async def semantic_search(
+def semantic_search(
     query: str,
     limit: int = 10,
     score_threshold: float = 0.3,
@@ -518,11 +519,15 @@ async def semantic_search(
         query_vector=embedding_model.get_embedding(query), limit=min(max(limit, 1), 50), score_threshold=score_threshold
     )
     repo = ArticleRepository(db)
+    article_ids = [hit.get("payload", {}).get("article_id") for hit in hits]
+    article_ids = [article_id for article_id in article_ids if article_id]
+    articles_by_id = repo.get_by_ids(article_ids)
+
     results = []
     for hit in hits:
         payload = hit.get("payload", {}) or {}
         article_id = payload.get("article_id")
-        article = repo.get_by_id(article_id) if article_id else None
+        article = articles_by_id.get(article_id) if article_id else None
         if not article or article.language != "ru":
             continue
         results.append(
@@ -901,6 +906,7 @@ def list_notifications(
             "storyId": str(n.story_id),
             "message": n.message,
             "read": n.read_at is not None,
+            "clicked": n.clicked_at is not None,
             "createdAt": n.created_at,
         }
         for n in notifications
@@ -919,7 +925,49 @@ def mark_notification_read(
         "storyId": str(notification.story_id),
         "message": notification.message,
         "read": notification.read_at is not None,
+        "clicked": notification.clicked_at is not None,
         "createdAt": notification.created_at,
+    }
+
+
+@app.post("/notifications/{notification_id}/click", response_model=NotificationResponse)
+def mark_notification_clicked(
+    notification_id: int, user: User = Depends(get_current_user), db=Depends(get_db)
+) -> dict:
+    """
+    Пользователь перешёл по уведомлению к Story — вызывать в момент
+    навигации из UI уведомлений на карточку Story, отдельно от
+    /notifications/{id}/read (который означает лишь "отметил как
+    прочитанное" в самом списке). Без этого сигнала нечем измерить,
+    работает ли Trigger Engine — см. GET /notifications/stats.
+    """
+    notification = NotificationRepository(db).mark_clicked(notification_id, user.id)
+    if not notification:
+        raise HTTPException(status_code=404, detail="Notification not found")
+    return {
+        "id": str(notification.id),
+        "storyId": str(notification.story_id),
+        "message": notification.message,
+        "read": notification.read_at is not None,
+        "clicked": notification.clicked_at is not None,
+        "createdAt": notification.created_at,
+    }
+
+
+@app.get("/notifications/stats", response_model=NotificationEngagementStatsResponse)
+def get_notification_engagement_stats(_user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
+    """
+    Глобальная (по всем пользователям, не только текущему) сводка
+    вовлечённости в уведомления Trigger Engine — click_rate и доля
+    кликов, реально приведших к прочтению Story. См.
+    NotificationRepository.get_engagement_stats.
+    """
+    stats = NotificationRepository(db).get_engagement_stats()
+    return {
+        "total": stats["total"],
+        "clicked": stats["clicked"],
+        "clickRate": stats["click_rate"],
+        "clickedAndOpenedStory": stats["clicked_and_opened_story"],
     }
 
 

@@ -17,7 +17,7 @@ async def test_articles_endpoint_always_requests_russian_articles(monkeypatch) -
 
     monkeypatch.setattr(main, "ArticleRepository", lambda db: Repository())
 
-    response = await main.get_articles(db=object())
+    response = main.get_articles(db=object())
 
     assert response == {"total": 0, "articles": []}
     assert requested["language"] == "ru"
@@ -99,11 +99,16 @@ async def test_stories_endpoint_removes_non_russian_articles(monkeypatch) -> Non
         def list_topics(self, user_id):
             return []
 
+    class UserTriggerRepoStub:
+        def list_topic_ids_for_user(self, user_id):
+            return set()
+
     monkeypatch.setattr(main, "CanonicalTopicRepository", lambda db: TopicRepoStub())
     monkeypatch.setattr(main, "UserActionRepository", lambda db: ActionRepoStub())
     monkeypatch.setattr(main, "UserRepository", lambda db: UserRepoStub())
+    monkeypatch.setattr(main, "UserTriggerRepository", lambda db: UserTriggerRepoStub())
 
-    response = await main.get_stories(user=SimpleNamespace(id=1), db=object())
+    response = main.get_stories(user=SimpleNamespace(id=1), db=object())
 
     assert response["total"] == 1
     assert response["items"][0]["articleCount"] == 1
