@@ -86,6 +86,7 @@ def compute_personalized_score(
     story_topic_ids: list[int],
     story_topic_id: int | None,
     subscribed_topic_ids: set[int],
+    triggered_topic_ids: set[int] = frozenset(),
     topic_affinity: dict[int, float],
     now: datetime | None = None,
 ) -> float:
@@ -93,11 +94,20 @@ def compute_personalized_score(
     Итоговый рейтинг для сортировки GET /stories — объединяет четыре
     независимых сигнала (веса — PERSONALIZATION_WEIGHT_*, см. settings.py):
 
-    - explicit — явное предпочтение: подписан ли пользователь на Topic
-      (discovery-запрос), который привёл к этой Story (story_topic_id —
-      это app.core.models.Topic.id, НЕ canonical_topic_id). Бинарный
-      сигнал 0/1, а не непрерывный: подписка — это осознанное действие
-      пользователя, её не нужно взвешивать по силе.
+    - explicit — явное предпочтение пользователя к Topic (discovery-запрос),
+      который привёл к этой Story (story_topic_id — это
+      app.core.models.Topic.id, НЕ canonical_topic_id). Не единый бинарный
+      сигнал, а один из двух осознанных уровней (оба — явное действие
+      пользователя, не взвешиваются непрерывно, как interest):
+      - UserTrigger ("следить за темой", app.trigger_engine) — самый
+        сильный явный сигнал: пользователь прямо попросил уведомлять его об
+        обновлениях по этому топику. Даёт полный вес 1.0.
+      - простая подписка на топик в ленте (UserTopic, subscribed_topic_ids)
+        без триггера — тоже явное предпочтение, но слабее: пользователь
+        хочет видеть такое в ленте, но не просил уведомлений. Даёт
+        PERSONALIZATION_EXPLICIT_SUBSCRIBED_SCORE (< 1.0).
+      Если оба сразу — не складываются (сигнал один и тот же по сути,
+      "мне интересна эта тема"), берётся максимум, то есть 1.0.
     - interest — неявное поведение: средний Interest Score пользователя по
       canonical_topics этой Story (get_topic_affinity). Если тем
       несколько, берётся МАКСИМУМ, а не среднее — достаточно одной темы,
@@ -112,7 +122,12 @@ def compute_personalized_score(
     """
     now = now or datetime.utcnow()
 
-    explicit = 1.0 if story_topic_id is not None and story_topic_id in subscribed_topic_ids else 0.0
+    if story_topic_id is not None and story_topic_id in triggered_topic_ids:
+        explicit = 1.0
+    elif story_topic_id is not None and story_topic_id in subscribed_topic_ids:
+        explicit = settings.PERSONALIZATION_EXPLICIT_SUBSCRIBED_SCORE
+    else:
+        explicit = 0.0
 
     if story_topic_ids:
         matched_affinities = [topic_affinity[tid] for tid in story_topic_ids if tid in topic_affinity]
