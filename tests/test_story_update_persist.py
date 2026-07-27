@@ -13,8 +13,15 @@ class FakeStoryRepositoryBase:
     def has_article(self, story_id, article_id):
         return (story_id, article_id) in self.already_linked
 
+    def get_linked_article_ids(self, story_id, article_ids):
+        return {article_id for article_id in article_ids if (story_id, article_id) in self.already_linked}
+
     def add_article_to_story(self, story_id, article_id):
         self.already_linked.add((story_id, article_id))
+
+    def add_articles_to_story(self, story_id, article_ids):
+        for article_id in article_ids:
+            self.already_linked.add((story_id, article_id))
 
     def find_similar(self, centroid, topic_id):
         return None

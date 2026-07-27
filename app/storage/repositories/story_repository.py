@@ -35,14 +35,42 @@ class StoryRepository(BaseRepository):
         return self.db.execute(stmt).scalar_one_or_none()
 
     def add_article_to_story(self, story_id: int, article_id: int):
-        if self.db.get(StoryArticle, {"story_id": story_id, "article_id": article_id}):
-            return
+        """
+        Не проверяет существование связи сама — вызывающая сторона (см.
+        app.pipeline._persist_stories) уже отфильтровала статьи через
+        get_linked_article_ids() одним batch-запросом на всю Story, вместо
+        отдельного SELECT на каждую статью здесь.
+        """
         association = StoryArticle(story_id=story_id, article_id=article_id)
         self.db.add(association)
         self.commit()
 
+    def add_articles_to_story(self, story_id: int, article_ids: list[int]) -> None:
+        """
+        Batch-версия add_article_to_story: один INSERT + один commit на всю
+        пачку новых статей сразу, вместо отдельного round-trip
+        (INSERT+COMMIT) на каждую статью — самый частый вызов в
+        _persist_stories, раньше означавший N лишних commit'ов на Story с N
+        новыми статьями. Как и в add_article_to_story, существование связи
+        здесь не проверяется — это уже сделано через
+        get_linked_article_ids() до вызова.
+        """
+        if not article_ids:
+            return
+        self.db.add_all([StoryArticle(story_id=story_id, article_id=article_id) for article_id in article_ids])
+        self.commit()
+
     def has_article(self, story_id: int, article_id: int) -> bool:
         return self.db.get(StoryArticle, {"story_id": story_id, "article_id": article_id}) is not None
+
+    def get_linked_article_ids(self, story_id: int, article_ids: list[int]) -> set[int]:
+        """Из переданных article_ids — те, что уже привязаны к этой Story, одним запросом (не has_article на каждую статью в цикле)."""
+        if not article_ids:
+            return set()
+        stmt = select(StoryArticle.article_id).where(
+            StoryArticle.story_id == story_id, StoryArticle.article_id.in_(article_ids)
+        )
+        return set(self.db.execute(stmt).scalars().all())
 
     def list_recent(self, limit: int = 20) -> Sequence[Story]:
         stmt = select(Story).order_by(Story.created_at.desc()).limit(limit)

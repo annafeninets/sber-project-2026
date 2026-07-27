@@ -20,7 +20,7 @@ from app.article_summarization import summarize_articles_in_russian
 from app.config.logging import logger
 from app.config.settings import settings
 from app.core.enums import GENERIC_SEARCH_SOURCE_TYPES
-from app.core.models import StoryUpdate
+from app.core.models import Story, StoryUpdate
 from app.core.schemas import StoryBase
 from app.discovery.clients.service import DiscoveryService
 from app.discovery.domains import domain_of
@@ -193,28 +193,54 @@ def _index_articles(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _repair_pending_embeddings(skip_ids: set[int], limit: int = 50) -> None:
-    """Retry articles left in Postgres after a previous Qdrant/model failure."""
+    """
+    Retry articles left in Postgres after a previous Qdrant/model failure.
+
+    Батчит эмбеддинг и запись в Qdrant так же, как _index_articles — один
+    вызов get_embeddings()/add_articles() на всю пачку разом, вместо
+    отдельного вызова каждой модели/клиента на статью (было — по одной
+    статье за раз, единственное небатченное место рядом с уже
+    оптимизированным основным путём индексации).
+
+    В отличие от _index_articles, вся функция работает в одной сессии —
+    эта ветка обычно чинит немного статей за раз, отдельная сессия на
+    каждый update() ни к чему. Если упадёт сам батч-вызов (эмбеддинг или
+    Qdrant), все статьи этого прохода просто попадут в следующий вызов
+    _repair_pending_embeddings — retry-семантика не меняется.
+    """
     with get_db() as db:
         repo = ArticleRepository(db)
         pending = [article for article in repo.list_without_embedding(limit=limit) if article.id not in skip_ids]
-        for article in pending:
-            try:
-                embedding = embedding_model.get_embedding((article.content or "")[:2000])
-                point_id = qdrant_client.add_article(
-                    vector=embedding,
-                    payload={
+        if not pending:
+            return
+
+        try:
+            embeddings = embedding_model.get_embeddings([(article.content or "")[:2000] for article in pending])
+            batch = [
+                {
+                    "vector": embedding,
+                    "payload": {
                         "title": article.title,
                         "url": article.url,
                         "source": article.source,
                         "language": article.language,
                         "original_language": article.original_language,
                     },
-                    article_id=article.id,
-                )
+                    "article_id": article.id,
+                }
+                for article, embedding in zip(pending, embeddings, strict=True)
+            ]
+            point_ids = qdrant_client.add_articles(batch)
+        except Exception as exc:
+            logger.warning(f"Could not repair article batch: {exc}")
+            return
+
+        for article, point_id in zip(pending, point_ids, strict=True):
+            try:
                 repo.update_embedding(article.id, point_id)
                 logger.info(f"Repaired Qdrant index for article {article.id}")
             except Exception as exc:
-                logger.warning(f"Could not repair article {article.id}: {exc}")
+                logger.warning(f"Could not persist repaired embedding for article {article.id}: {exc}")
 
 
 def _persist_stories(
@@ -233,6 +259,23 @@ def _persist_stories(
     saved_ids: list[int] = []
     with get_db() as db:
         story_repo = StoryRepository(db)
+
+        # Кандидаты для сопоставления запрашиваются один раз на весь цикл,
+        # а не на каждый кластер — updated_after/topic_id одинаковы для всех
+        # итераций. Истории, созданные/обновлённые более ранними кластерами
+        # этого же цикла, добавляются в этот список вручную ниже (через тот
+        # же Python-объект, что мутируют set_centroid/update_centroid) —
+        # так последующие кластеры по-прежнему видят их, как и раньше при
+        # повторном запросе к БД на каждой итерации.
+        candidates: list[Story] | None = None
+        if settings.STORY_MATCH_ENABLED:
+            candidates = list(
+                story_repo.list_recent_with_centroid(
+                    updated_after=datetime.utcnow() - timedelta(days=settings.STORY_MATCH_LOOKBACK_DAYS),
+                    topic_id=topic_id,
+                )
+            )
+
         for story in stories:
             articles = story.get("articles", [])
             if not articles:
@@ -246,13 +289,7 @@ def _persist_stories(
                 continue
 
             db_story = None
-            if settings.STORY_MATCH_ENABLED:
-                candidates = list(
-                    story_repo.list_recent_with_centroid(
-                        updated_after=datetime.utcnow() - timedelta(days=settings.STORY_MATCH_LOOKBACK_DAYS),
-                        topic_id=topic_id,
-                    )
-                )
+            if settings.STORY_MATCH_ENABLED and candidates is not None:
                 db_story = story_linker.find_matching_story(
                     candidates,
                     centroid,
@@ -277,15 +314,19 @@ def _persist_stories(
                     )
                 )
 
+            article_ids = [article["id"] for article in articles if article.get("id")]
+            already_linked = story_repo.get_linked_article_ids(db_story.id, article_ids) if article_ids else set()
+
             linked_article_ids: list[int] = []
             new_vectors: list[list[float]] = []
             for article in articles:
                 article_id = article.get("id")
-                if article_id and not story_repo.has_article(db_story.id, article_id):
-                    story_repo.add_article_to_story(db_story.id, article_id)
+                if article_id and article_id not in already_linked:
                     linked_article_ids.append(article_id)
                     if article.get("embedding"):
                         new_vectors.append(article["embedding"])
+            if linked_article_ids:
+                story_repo.add_articles_to_story(db_story.id, linked_article_ids)
 
             if existing_count:
                 merged_centroid, total_count = story_linker.merge_centroid(
@@ -297,6 +338,9 @@ def _persist_stories(
                 story_repo.update_centroid(db_story, merged_centroid, total_count)
             else:
                 story_repo.set_centroid(db_story, centroid, len(linked_article_ids))
+
+            if candidates is not None and db_story not in candidates:
+                candidates.append(db_story)
 
             if linked_article_ids:
                 # Доливаем в ещё непрочитанный батч, если он есть — иначе
