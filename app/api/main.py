@@ -295,6 +295,7 @@ def get_stories(
     # Для итоговой формулы персонализации (compute_personalized_score) —
     # тоже разом на всю ленту, а не по одному запросу на историю.
     subscribed_topic_ids = {t.id for t in UserRepository(db).list_topics(user.id)}
+    triggered_topic_ids = UserTriggerRepository(db).list_topic_ids_for_user(user.id)
     topic_affinity = UserActionRepository(db).get_topic_affinity(user.id)
 
     result = []
@@ -322,6 +323,7 @@ def get_stories(
             story_topic_ids=[t.id for t in story_topics],
             story_topic_id=story.topic_id,
             subscribed_topic_ids=subscribed_topic_ids,
+            triggered_topic_ids=triggered_topic_ids,
             topic_affinity=topic_affinity,
         )
         result.append(
