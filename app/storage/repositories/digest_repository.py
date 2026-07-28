@@ -1,4 +1,3 @@
-from collections.abc import Sequence
 from datetime import datetime
 
 from sqlalchemy import select
@@ -30,12 +29,7 @@ class DigestRepository(BaseRepository):
         return digest
 
     def get_latest(self, digest_type: str) -> Digest | None:
-        stmt = (
-            select(Digest)
-            .where(Digest.digest_type == digest_type)
-            .order_by(Digest.created_at.desc())
-            .limit(1)
-        )
+        stmt = select(Digest).where(Digest.digest_type == digest_type).order_by(Digest.created_at.desc()).limit(1)
         return self.db.execute(stmt).scalar_one_or_none()
 
     def get_by_id(self, digest_id: int) -> Digest | None:

@@ -24,9 +24,7 @@ def test_create_trigger_rejects_topic_not_visible_to_user(monkeypatch) -> None:
     monkeypatch.setattr(main, "TopicRepository", lambda db: TopicRepo())
 
     with pytest.raises(HTTPException) as exc_info:
-        main.create_trigger(
-            main.UserTriggerCreateRequest(topicId=5), user=_user(1), db=object()
-        )
+        main.create_trigger(main.UserTriggerCreateRequest(topicId=5), user=_user(1), db=object())
     assert exc_info.value.status_code == 404
 
 
@@ -114,7 +112,12 @@ def test_mark_notification_read_404_when_not_found(monkeypatch) -> None:
 
 def test_mark_notification_clicked_maps_response_and_flags_clicked_true(monkeypatch) -> None:
     clicked = SimpleNamespace(
-        id=1, story_id=10, message="Новое обновление", read_at=datetime.utcnow(), clicked_at=datetime.utcnow(), created_at=datetime.utcnow()
+        id=1,
+        story_id=10,
+        message="Новое обновление",
+        read_at=datetime.utcnow(),
+        clicked_at=datetime.utcnow(),
+        created_at=datetime.utcnow(),
     )
 
     class NotifRepo:

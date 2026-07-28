@@ -49,7 +49,7 @@ class SearchApiSource(DiscoverySource):
                         "source_type": self.source_type.value,
                     }
                 )
-            logger.info(f"SearchApiSource → {len(articles)} results for '{search_query}'")
+            logger.info(f"SearchApiSource: {len(articles)} results for '{search_query}'")
             return articles
         except Exception as e:
             logger.error(f"SearchApiSource error: {e}")

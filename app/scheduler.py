@@ -6,6 +6,7 @@
 отдельных потоков — run_all_active_topics можно передавать как есть, без
 обёрток asyncio.run().
 """
+
 import asyncio
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
@@ -26,9 +27,7 @@ async def _scheduled_discovery_run() -> None:
     logger.info("Scheduled discovery run starting...")
     try:
         result = await run_all_active_topics(limit_per_topic=50)
-        logger.info(
-            f"Scheduled discovery run finished: {result['topics_processed']} topics processed"
-        )
+        logger.info(f"Scheduled discovery run finished: {result['topics_processed']} topics processed")
     except Exception as e:
         logger.error(f"Scheduled discovery run failed: {e}")
 

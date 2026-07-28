@@ -181,7 +181,7 @@ class CollectionJobResponse(BaseModel):
 
 
 class UserTriggerCreateRequest(BaseModel):
-    """"Следить за: OpenAI/NVIDIA/Ukraine" — topic_id того топика (свой custom или системный), по которому заводить уведомления."""
+    """ "Следить за: OpenAI/NVIDIA/Ukraine" — topic_id того топика (свой custom или системный), по которому заводить уведомления."""
 
     topic_id: int = Field(alias="topicId")
 

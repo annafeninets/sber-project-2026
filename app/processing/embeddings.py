@@ -64,7 +64,7 @@ class EmbeddingModel:
                     pending_texts,
                     batch_size=min(8, len(pending_texts)),
                     normalize_embeddings=True,
-                ).tolist() # type: ignore
+                ).tolist()  # type: ignore
             for index, text_hash, embedding in zip(pending_indices, pending_hashes, encoded, strict=True):
                 if len(embedding) != settings.EMBEDDING_DIMENSION:
                     raise ValueError(
@@ -74,5 +74,6 @@ class EmbeddingModel:
                 redis_client.cache_embedding(text_hash, embedding)
 
         return [embedding if embedding is not None else list(zero) for embedding in results]
+
 
 embedding_model = EmbeddingModel()

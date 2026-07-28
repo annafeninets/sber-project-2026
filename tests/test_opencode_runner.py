@@ -113,3 +113,11 @@ def test_opencode_go_transport_embeds_workspace_files(monkeypatch, tmp_path) -> 
     assert "Translate every article" in model_input
     assert "translation_input.json" in model_input
     assert captured["request"].headers["X-api-key"] == "test-secret"
+
+
+def test_opencode_go_key_prefers_runtime_secret(monkeypatch) -> None:
+    from pydantic import SecretStr
+
+    monkeypatch.setattr(opencode_runner.settings, "OPENCODE_API_KEY", SecretStr("runtime-secret"))
+
+    assert opencode_runner._load_opencode_go_key() == "runtime-secret"

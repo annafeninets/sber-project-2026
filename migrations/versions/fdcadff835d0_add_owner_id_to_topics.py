@@ -5,28 +5,28 @@ Revises: 35d2f2c69203
 Create Date: 2026-07-20 17:48:49.666833
 
 """
-from typing import Sequence, Union
 
-from alembic import op
+from collections.abc import Sequence
+
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = 'fdcadff835d0'
-down_revision: Union[str, None] = '35d2f2c69203'  # предыдущая миграция
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+revision: str = "fdcadff835d0"
+down_revision: str | None = "35d2f2c69203"  # предыдущая миграция
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
     # Добавляем колонку owner_id
-    op.add_column('topics', sa.Column('owner_id', sa.Integer(), nullable=True))
+    op.add_column("topics", sa.Column("owner_id", sa.Integer(), nullable=True))
     # Добавляем внешний ключ
-    op.create_foreign_key('fk_topics_owner_id', 'topics', 'users', ['owner_id'], ['id'])
+    op.create_foreign_key("fk_topics_owner_id", "topics", "users", ["owner_id"], ["id"])
 
 
 def downgrade() -> None:
     # Удаляем внешний ключ
-    op.drop_constraint('fk_topics_owner_id', 'topics', type_='foreignkey')
+    op.drop_constraint("fk_topics_owner_id", "topics", type_="foreignkey")
     # Удаляем колонку
-    op.drop_column('topics', 'owner_id')
+    op.drop_column("topics", "owner_id")

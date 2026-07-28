@@ -10,16 +10,16 @@ list_top_recent (используется Digest Generator'ом для ai_weekly
 economy_daily) фильтрует именно по canonical_topic_id — без отдельного
 индекса это seq scan по мере роста таблицы.
 """
-from typing import Sequence, Union
+
+from collections.abc import Sequence
 
 from alembic import op
 
-
 # revision identifiers, used by Alembic.
 revision: str = "94d45e6dec29"
-down_revision: Union[str, Sequence[str], None] = "47bc3fc75eb2"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "47bc3fc75eb2"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

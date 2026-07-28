@@ -31,10 +31,10 @@ from app.core.schemas import (
     TopicApiResponse,
     UserActionResponse,
     UserActionUpdateRequest,
-    UserTriggerCreateRequest,
-    UserTriggerResponse,
     UserApiResponse,
     UserCreate,
+    UserTriggerCreateRequest,
+    UserTriggerResponse,
 )
 from app.opencode_runner import (
     OpenCodeError,
@@ -361,7 +361,9 @@ def get_stories(
     # app.personalization.compute_personalized_score: явные предпочтения +
     # неявный интерес + свежесть + достоверность). publishedAt/importanceScore
     # остаются как разрыв ничьих на случай двух историй с одинаковым счётом.
-    result.sort(key=lambda item: (item["personalizedScore"], item["publishedAt"], item["importanceScore"]), reverse=True)
+    result.sort(
+        key=lambda item: (item["personalizedScore"], item["publishedAt"], item["importanceScore"]), reverse=True
+    )
     return {"total": len(result), "items": result}
 
 
@@ -389,8 +391,8 @@ def get_story(story_id: int, user: User = Depends(get_current_user), db=Depends(
     source_names = sorted({article.source for article in russian_articles if article.source})
     # Те же 4 поля обогащения карточки
     canonical_topics = CanonicalTopicRepository(db).get_topics_for_stories([story.id]).get(story.id, [])
-    popularity = UserActionRepository(db).get_popularity_stats([story.id]).get(
-        story.id, {"opens": 0, "totalInterestScore": 0}
+    popularity = (
+        UserActionRepository(db).get_popularity_stats([story.id]).get(story.id, {"opens": 0, "totalInterestScore": 0})
     )
     return {
         "id": str(story.id),
@@ -859,7 +861,7 @@ def summarize_news(payload: SummarizeNewsRequest, _user: User = Depends(get_curr
 def create_trigger(
     payload: UserTriggerCreateRequest, user: User = Depends(get_current_user), db=Depends(get_db)
 ) -> dict:
-    """"Следить за: OpenAI/NVIDIA" — topic_id тот же, что и у /topics (свой custom или системный)."""
+    """ "Следить за: OpenAI/NVIDIA" — topic_id тот же, что и у /topics (свой custom или системный)."""
     topic = _get_visible_topic(payload.topic_id, user, TopicRepository(db))
     trigger = UserTriggerRepository(db).create(user.id, topic.id)
     return {
@@ -916,9 +918,7 @@ def list_notifications(
 
 
 @app.post("/notifications/{notification_id}/read", response_model=NotificationResponse)
-def mark_notification_read(
-    notification_id: int, user: User = Depends(get_current_user), db=Depends(get_db)
-) -> dict:
+def mark_notification_read(notification_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
     notification = NotificationRepository(db).mark_read(notification_id, user.id)
     if not notification:
         raise HTTPException(status_code=404, detail="Notification not found")
@@ -933,9 +933,7 @@ def mark_notification_read(
 
 
 @app.post("/notifications/{notification_id}/click", response_model=NotificationResponse)
-def mark_notification_clicked(
-    notification_id: int, user: User = Depends(get_current_user), db=Depends(get_db)
-) -> dict:
+def mark_notification_clicked(notification_id: int, user: User = Depends(get_current_user), db=Depends(get_db)) -> dict:
     """
     Пользователь перешёл по уведомлению к Story — вызывать в момент
     навигации из UI уведомлений на карточку Story, отдельно от

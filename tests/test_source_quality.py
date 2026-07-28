@@ -85,7 +85,7 @@ async def _measure_source(name: str, source, query: str) -> SourceReport:
     report = SourceReport(name=name)
     try:
         articles = await source.fetch(query=query, limit=SAMPLE_SIZE)
-    except Exception as exc:  
+    except Exception as exc:
         report.error = f"{type(exc).__name__}: {exc}"
         return report
 
@@ -134,7 +134,9 @@ async def _measure_source(name: str, source, query: str) -> SourceReport:
 
 
 def _print_report(reports: list[SourceReport]) -> None:
-    print(f"\n{'source':<12} {'fetched':>8} {'extract_ok%':>12} {'too_short':>10} {'no_lang':>8} {'stale':>6} {'avg_len':>8}")
+    print(
+        f"\n{'source':<12} {'fetched':>8} {'extract_ok%':>12} {'too_short':>10} {'no_lang':>8} {'stale':>6} {'avg_len':>8}"
+    )
     for r in reports:
         if r.error:
             print(f"{r.name:<12} ERROR: {r.error}")
@@ -154,8 +156,7 @@ async def test_source_quality_report() -> None:
 
     working_sources = [r for r in reports if r.error is None]
     assert working_sources, (
-        "Ни один источник не ответил без ошибки — похоже, сломано что-то общее "
-        "(сеть/.env), а не конкретный источник."
+        "Ни один источник не ответил без ошибки — похоже, сломано что-то общее (сеть/.env), а не конкретный источник."
     )
 
     fetched_something = [r for r in working_sources if r.fetched > 0]

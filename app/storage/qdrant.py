@@ -12,7 +12,15 @@ from app.config.settings import settings
 class QdrantStorage:
     def __init__(self):
         self.client = QdrantClient(
-            host=settings.QDRANT_HOST, port=settings.QDRANT_PORT, api_key=settings.QDRANT_API_KEY, timeout=20
+            host=settings.QDRANT_HOST,
+            port=settings.QDRANT_PORT,
+            api_key=settings.QDRANT_API_KEY,
+            timeout=20,
+            # The compatibility probe performs a network request during module
+            # import. It delayed every API process and test run when Qdrant was
+            # still starting, while the health endpoint already verifies the
+            # real connection explicitly.
+            check_compatibility=False,
         )
         self.collection_name = settings.QDRANT_COLLECTION
         self._collection_ready = False

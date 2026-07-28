@@ -89,7 +89,7 @@ class StoryBuilder:
                 dt_j = published[j]
                 if dt_j is None:
                     continue
-                if abs(dt_i-dt_j) > max_gap:
+                if abs(dt_i - dt_j) > max_gap:
                     distance_matrix[i, j] = _TIME_GATE_DISTANCE
                     distance_matrix[j, i] = _TIME_GATE_DISTANCE
                     gated_pairs += 1

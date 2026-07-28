@@ -10,17 +10,17 @@ Story. Без этого сигнала нечем измерить, работ�
 просто шумит — см. NotificationRepository.get_engagement_stats и
 POST /notifications/{id}/click.
 """
-from typing import Sequence, Union
 
-from alembic import op
+from collections.abc import Sequence
+
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "f41250ae7721"
-down_revision: Union[str, Sequence[str], None] = "f443037dab41"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "f443037dab41"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

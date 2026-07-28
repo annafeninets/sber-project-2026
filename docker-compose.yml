@@ -21,6 +21,7 @@ x-app-environment: &app-environment
   QDRANT_HOST: qdrant
   QDRANT_PORT: 6333
   OPENCODE_MODEL: ${OPENCODE_MODEL:-opencode/big-pickle}
+  OPENCODE_API_KEY: ${OPENCODE_API_KEY:-}
   OPENCODE_TIMEOUT_SECONDS: ${OPENCODE_TIMEOUT_SECONDS:-180}
   OPENCODE_MAX_ATTEMPTS: ${OPENCODE_MAX_ATTEMPTS:-2}
   TAVILY_API_KEY: ${TAVILY_API_KEY:-}
@@ -234,7 +235,10 @@ services:
 
   frontend:
     build:
-      context: ${FRONTEND_CONTEXT:-./app/frontend}
+      # The maintained Vue application lives in the neighbouring frontend
+      # repository. Keeping the context explicit prevents Compose from
+      # silently building the obsolete in-repository demo UI.
+      context: ${FRONTEND_CONTEXT:-../ai-news-aggregator-frontend}
     image: ai-news-aggregator-frontend:${FRONTEND_IMAGE_TAG:-local}
     restart: unless-stopped
     environment:

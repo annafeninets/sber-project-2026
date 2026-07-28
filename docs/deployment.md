@@ -1,5 +1,36 @@
 # Production deployment runbook
 
+## Repository layout and branch pairing
+
+The Compose file is run from `ai-news-aggregator-backend`, while the production
+Vue application is built from its sibling repository
+`../ai-news-aggregator-frontend`. Keep both checkouts at the same directory
+level and deploy matching branches together:
+
+```bash
+git clone <backend-repository> ai-news-aggregator-backend
+git clone <frontend-repository> ai-news-aggregator-frontend
+cd ai-news-aggregator-backend
+cp .env.example .env
+docker compose config --quiet
+```
+
+`FRONTEND_CONTEXT` is deliberately configurable for an alternative UI, but it
+defaults to the maintained sibling frontend. The old `app/frontend` directory
+is not the production interface and must not be selected accidentally.
+
+## OpenCode credential
+
+The OpenCode key is runtime state, never a Git variable. For the direct Docker
+transport set `OPENCODE_MODEL=opencode-go/qwen3.7-plus` and
+`OPENCODE_API_KEY=<secret>` only in the server `.env`. The legacy
+`/home/app/.local/share/opencode/auth.json` credential remains a fallback for
+existing installations; both `api` and `worker` mount its shared volume.
+
+Do not put the key in `.env.example`, Compose YAML, Dockerfile, frontend
+variables, shell history, logs, or a commit. After rotating it, restart only
+`api` and `worker`, then run one translation smoke test and inspect worker logs.
+
 ## До первого запуска
 
 - сервер Linux x86_64 с Docker Compose;

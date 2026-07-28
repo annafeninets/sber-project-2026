@@ -11,17 +11,17 @@ UserTrigger привязан к Topic (не к CanonicalTopic) — пользо�
 Engine — прямое сравнение id, без дополнительного NLP-сопоставления по
 ключевым словам.
 """
-from typing import Sequence, Union
 
-from alembic import op
+from collections.abc import Sequence
+
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "47bc3fc75eb2"
-down_revision: Union[str, Sequence[str], None] = "b6ed82a3f279"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "b6ed82a3f279"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

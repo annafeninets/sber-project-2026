@@ -10,17 +10,17 @@ Create Date: 2026-07-23 17:11:04.042797
 классификатором (см. app.processing.story_topics) не находит ни одного
 canonical_topic_id по slug при первом же прогоне.
 """
-from typing import Sequence, Union
 
-from alembic import op
+from collections.abc import Sequence
+
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "d42b2b1a5ca0"
-down_revision: Union[str, Sequence[str], None] = "78f4966a14ad"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "78f4966a14ad"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 # (slug, name) — тот же порядок и состав, что в app.processing.story_topics.CANONICAL_TOPIC_SEEDS.
 CANONICAL_TOPICS = [

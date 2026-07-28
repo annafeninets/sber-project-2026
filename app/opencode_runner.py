@@ -230,6 +230,11 @@ def _run_opencode_go(temp_dir: Path, prompt: str) -> subprocess.CompletedProcess
 
 
 def _load_opencode_go_key() -> str:
+    if settings.OPENCODE_API_KEY:
+        key = settings.OPENCODE_API_KEY.get_secret_value().strip()
+        if key:
+            return key
+
     data_home = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share"))
     auth_path = data_home / "opencode" / "auth.json"
     try:

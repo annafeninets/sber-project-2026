@@ -57,7 +57,7 @@ class MediaCloudSource(DiscoverySource):
                     }
                 )
 
-            logger.info(f"MediaCloudSource → {len(articles)} stories")
+            logger.info(f"MediaCloudSource: {len(articles)} stories")
             return articles
 
         except Exception as e:

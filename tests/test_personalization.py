@@ -105,6 +105,7 @@ def test_decay_never_amplifies_a_negative_score_into_a_positive_one(monkeypatch)
     action = _action(disliked=True, updated_at=_NOW - timedelta(hours=168))
     assert compute_interest_score(action, now=_NOW) == -2.5
 
+
 # --- compute_personalized_score ---
 
 

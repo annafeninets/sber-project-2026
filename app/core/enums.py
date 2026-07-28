@@ -22,6 +22,7 @@ class SourceType(StrEnum):
     CURRENTS = "currents"
     MEDIACLOUD = "mediacloud"
 
+
 # Делаем так, чтобы история, подтверждённая только общим веб-поиском, не получала такой же вес,
 # как история, подтверждённая хотя бы одним настоящим новостным источником.
 GENERIC_SEARCH_SOURCE_TYPES: frozenset[SourceType] = frozenset(

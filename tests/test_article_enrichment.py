@@ -36,7 +36,7 @@ def test_extract_keywords_returns_phrases_ranked_by_keybert(monkeypatch) -> None
 def test_extract_keywords_returns_empty_for_short_or_missing_text() -> None:
     assert keywords.extract_keywords("коротко") == []
     assert keywords.extract_keywords("") == []
-    assert keywords.extract_keywords(None) == [] # type: ignore
+    assert keywords.extract_keywords(None) == []  # type: ignore
 
 
 def test_extract_keywords_swallows_model_errors(monkeypatch) -> None:
@@ -164,9 +164,7 @@ def test_extract_entities_maps_spacy_labels_and_ranks_by_frequency(monkeypatch) 
     )
     monkeypatch.setattr(ner, "_get_nlp", lambda: fake_nlp)
 
-    result = ner.extract_entities(
-        "Текст статьи достаточно длинный, чтобы пройти порог в тридцать символов", limit=10
-    )
+    result = ner.extract_entities("Текст статьи достаточно длинный, чтобы пройти порог в тридцать символов", limit=10)
 
     assert result[0] == {"text": "Сэм Альтман", "type": "PER"}  # встретился дважды -> первый по частоте
     assert {"text": "OpenAI", "type": "ORG"} in result
@@ -175,7 +173,7 @@ def test_extract_entities_maps_spacy_labels_and_ranks_by_frequency(monkeypatch) 
 
 def test_extract_entities_returns_empty_for_short_or_missing_text() -> None:
     assert ner.extract_entities("коротко") == []
-    assert ner.extract_entities(None) == [] # type: ignore
+    assert ner.extract_entities(None) == []  # type: ignore
 
 
 def test_extract_entities_swallows_model_errors(monkeypatch) -> None:
@@ -269,7 +267,9 @@ def test_enrich_article_calls_both_steps_when_enabled(monkeypatch) -> None:
     monkeypatch.setattr(ingestion_pipeline.settings, "ARTICLE_ENRICHMENT_ENABLED", True)
     monkeypatch.setattr(ingestion_pipeline.settings, "KEYWORDS_PER_ARTICLE", 5)
     monkeypatch.setattr(ingestion_pipeline.settings, "ENTITIES_PER_ARTICLE", 7)
-    monkeypatch.setattr(ingestion_pipeline, "extract_keywords", lambda text, limit: ["ии", "openai"] if limit == 5 else [])
+    monkeypatch.setattr(
+        ingestion_pipeline, "extract_keywords", lambda text, limit: ["ии", "openai"] if limit == 5 else []
+    )
     monkeypatch.setattr(
         ingestion_pipeline,
         "extract_entities",
@@ -371,9 +371,7 @@ def test_save_articles_assigns_enrichment_by_position_and_skips_duplicates(monke
     from contextlib import nullcontext
 
     monkeypatch.setattr(ingestion_pipeline.settings, "ARTICLE_ENRICHMENT_ENABLED", True)
-    monkeypatch.setattr(
-        ingestion_pipeline, "extract_keywords_batch", lambda texts, limit: [["раз"], ["два"], ["три"]]
-    )
+    monkeypatch.setattr(ingestion_pipeline, "extract_keywords_batch", lambda texts, limit: [["раз"], ["два"], ["три"]])
     monkeypatch.setattr(ingestion_pipeline, "extract_entities_batch", lambda texts, limit: [None, None, None])
 
     saved: list = []
@@ -406,9 +404,21 @@ def test_save_articles_assigns_enrichment_by_position_and_skips_duplicates(monke
     monkeypatch.setattr(ingestion_pipeline.redis_client, "cache_url", lambda url: None)
 
     articles = [
-        {"url": "https://example.com/1", "text": "текст первой статьи, достаточно длинный для теста", "title": "Первая"},
-        {"url": "https://example.com/2", "text": "текст второй статьи, достаточно длинный для теста", "title": "Вторая"},
-        {"url": "https://example.com/3", "text": "текст третьей статьи, достаточно длинный для теста", "title": "Третья"},
+        {
+            "url": "https://example.com/1",
+            "text": "текст первой статьи, достаточно длинный для теста",
+            "title": "Первая",
+        },
+        {
+            "url": "https://example.com/2",
+            "text": "текст второй статьи, достаточно длинный для теста",
+            "title": "Вторая",
+        },
+        {
+            "url": "https://example.com/3",
+            "text": "текст третьей статьи, достаточно длинный для теста",
+            "title": "Третья",
+        },
     ]
     processed: list = []
 

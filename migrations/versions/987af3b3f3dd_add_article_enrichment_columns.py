@@ -9,17 +9,17 @@ Create Date: 2026-07-22 16:00:10.469372
 до этой миграции, просто не обогащены (ARTICLE_ENRICHMENT_ENABLED появился
 одновременно), бэкфилл не требуется.
 """
-from typing import Sequence, Union
 
-from alembic import op
+from collections.abc import Sequence
+
 import sqlalchemy as sa
-
+from alembic import op
 
 # revision identifiers, used by Alembic.
 revision: str = "987af3b3f3dd"
-down_revision: Union[str, Sequence[str], None] = "98c65f2c640e"
-branch_labels: Union[str, Sequence[str], None] = None
-depends_on: Union[str, Sequence[str], None] = None
+down_revision: str | Sequence[str] | None = "98c65f2c640e"
+branch_labels: str | Sequence[str] | None = None
+depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:

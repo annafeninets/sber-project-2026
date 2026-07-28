@@ -319,7 +319,7 @@ def _save_articles(
                     except Exception as exc:
                         logger.warning(f"Article {db_article.id} was saved but could not be published early: {exc}")
 
-                logger.info(f"✓ Saved: {extracted['title'][:70]}...")
+                logger.info(f"Saved: {extracted['title'][:70]}...")
 
             except Exception as e:
                 logger.error(f"DB save error for {url}: {e}")

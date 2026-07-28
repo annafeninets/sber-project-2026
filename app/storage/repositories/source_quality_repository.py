@@ -52,9 +52,7 @@ class SourceQualityRepository(BaseRepository):
         """Агрегат по source_type за последние ``days`` дней — сигнал для GENERIC_SEARCH_SOURCE_TYPES."""
         return self._aggregate(SourceQualitySample.source_type, days, min_samples)
 
-    def _aggregate(
-        self, group_column: Any, days: int, min_samples: int
-    ) -> Sequence[SourceQualityAggregate]:
+    def _aggregate(self, group_column: Any, days: int, min_samples: int) -> Sequence[SourceQualityAggregate]:
         since = datetime.utcnow() - timedelta(days=days)
         stmt = (
             select(
@@ -63,9 +61,7 @@ class SourceQualityRepository(BaseRepository):
                 func.sum(case((SourceQualitySample.outcome == "ok", 1), else_=0)).label("ok"),
                 func.sum(case((SourceQualitySample.outcome == "too_short", 1), else_=0)).label("too_short"),
                 func.sum(case((SourceQualitySample.outcome == "failed", 1), else_=0)).label("failed"),
-                func.sum(case((SourceQualitySample.language_unknown.is_(True), 1), else_=0)).label(
-                    "language_unknown"
-                ),
+                func.sum(case((SourceQualitySample.language_unknown.is_(True), 1), else_=0)).label("language_unknown"),
                 func.avg(SourceQualitySample.text_length).label("avg_text_length"),
             )
             .where(SourceQualitySample.created_at >= since, group_column.is_not(None))

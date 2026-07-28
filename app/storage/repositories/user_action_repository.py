@@ -89,10 +89,7 @@ class UserActionRepository(BaseRepository):
 
     def list_for_user(self, user_id: int, limit: int = 500) -> list[UserAction]:
         stmt = (
-            select(UserAction)
-            .where(UserAction.user_id == user_id)
-            .order_by(UserAction.updated_at.desc())
-            .limit(limit)
+            select(UserAction).where(UserAction.user_id == user_id).order_by(UserAction.updated_at.desc()).limit(limit)
         )
         return list(self.db.execute(stmt).scalars().all())
 
@@ -106,9 +103,11 @@ class UserActionRepository(BaseRepository):
         Не нормализовано (см. app.personalization.compute_personalized_score
         для нормализации диапазона) — сырое среднее сырых очков.
         """
-        stmt = select(StoryTopic.canonical_topic_id, UserAction).join(
-            StoryTopic, StoryTopic.story_id == UserAction.story_id
-        ).where(UserAction.user_id == user_id)
+        stmt = (
+            select(StoryTopic.canonical_topic_id, UserAction)
+            .join(StoryTopic, StoryTopic.story_id == UserAction.story_id)
+            .where(UserAction.user_id == user_id)
+        )
 
         sums: dict[int, float] = {}
         counts: dict[int, int] = {}

@@ -31,7 +31,6 @@ from app.opencode_runner import (
     run_opencode_news_summary,
 )
 from app.processing import story_linker
-from app.trigger_engine import check_triggers_for_stories
 from app.processing.clustering import story_builder
 from app.processing.embeddings import embedding_model
 from app.processing.story_topics import classify_story_topics
@@ -44,6 +43,7 @@ from app.storage.repositories.canonical_topic_repository import CanonicalTopicRe
 from app.storage.repositories.source_quality_repository import SourceQualityRepository
 from app.storage.repositories.story_repository import StoryRepository
 from app.storage.repositories.topic_repository import TopicRepository
+from app.trigger_engine import check_triggers_for_stories
 
 
 async def run_discovery_cycle(

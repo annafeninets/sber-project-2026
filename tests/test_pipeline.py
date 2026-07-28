@@ -150,6 +150,10 @@ async def test_ingestion_translates_foreign_article_before_saving(monkeypatch) -
         ]
 
     monkeypatch.setattr(ingestion_pipeline.redis_client, "is_url_processed", lambda url: False)
+    # This test verifies translation/persistence, not the real ML enrichment
+    # models. Loading KeyBERT and spaCy here makes the unit suite download and
+    # initialise production models and can stall an otherwise isolated test.
+    monkeypatch.setattr(ingestion_pipeline.settings, "ARTICLE_ENRICHMENT_ENABLED", False)
     monkeypatch.setattr(ingestion_pipeline.redis_client, "cache_url", cached_urls.append)
     monkeypatch.setattr(ingestion_pipeline.downloader, "download", lambda url, max_retries: "<html></html>")
     monkeypatch.setattr(
@@ -242,6 +246,7 @@ async def test_discovery_links_new_and_existing_articles_before_indexing(monkeyp
     assert result["matched_articles"] == 2
     assert set(links) == {(7, 10), (7, 20)}
 
+
 def test_update_article_importance_respects_auto_demoted_source_types(monkeypatch) -> None:
     """
     Обычный "живой" (не generic-search) source_type, автоматически внесённый
@@ -309,8 +314,24 @@ def _install_repair_fakes(monkeypatch, pending, update_embedding_side_effect=Non
 
 def test_repair_pending_embeddings_batches_model_and_qdrant_calls(monkeypatch) -> None:
     pending = [
-        SimpleNamespace(id=1, content="Текст первой статьи", title="Первая", url="u1", source="s", language="ru", original_language="ru"),
-        SimpleNamespace(id=2, content="Текст второй статьи", title="Вторая", url="u2", source="s", language="ru", original_language="ru"),
+        SimpleNamespace(
+            id=1,
+            content="Текст первой статьи",
+            title="Первая",
+            url="u1",
+            source="s",
+            language="ru",
+            original_language="ru",
+        ),
+        SimpleNamespace(
+            id=2,
+            content="Текст второй статьи",
+            title="Вторая",
+            url="u2",
+            source="s",
+            language="ru",
+            original_language="ru",
+        ),
     ]
     repo_cls = _install_repair_fakes(monkeypatch, pending)
 
@@ -345,7 +366,9 @@ def test_repair_pending_embeddings_respects_skip_ids(monkeypatch) -> None:
     monkeypatch.setattr(
         pipeline, "embedding_model", SimpleNamespace(get_embeddings=lambda texts: [[0.1] for _ in texts])
     )
-    monkeypatch.setattr(pipeline, "qdrant_client", SimpleNamespace(add_articles=lambda batch: [f"p{i}" for i in range(len(batch))]))
+    monkeypatch.setattr(
+        pipeline, "qdrant_client", SimpleNamespace(add_articles=lambda batch: [f"p{i}" for i in range(len(batch))])
+    )
 
     pipeline._repair_pending_embeddings(skip_ids={1})
 
@@ -366,7 +389,9 @@ def test_repair_pending_embeddings_does_nothing_when_no_pending_articles(monkeyp
 
 def test_repair_pending_embeddings_swallows_whole_batch_failure(monkeypatch) -> None:
     """Если упал сам батч-вызов (эмбеддинг или Qdrant), функция не падает — статьи просто попадут в следующий вызов."""
-    pending = [SimpleNamespace(id=1, content="текст", title="t", url="u1", source="s", language="ru", original_language="ru")]
+    pending = [
+        SimpleNamespace(id=1, content="текст", title="t", url="u1", source="s", language="ru", original_language="ru")
+    ]
     repo_cls = _install_repair_fakes(monkeypatch, pending)
 
     def broken_get_embeddings(texts):
@@ -398,6 +423,6 @@ def test_repair_pending_embeddings_continues_after_one_articles_update_fails(mon
     )
     monkeypatch.setattr(pipeline, "qdrant_client", SimpleNamespace(add_articles=lambda batch: ["p1", "p2"]))
 
-    pipeline._repair_pending_embeddings(skip_ids=set())  
+    pipeline._repair_pending_embeddings(skip_ids=set())
 
     assert repo_cls.updated == [(2, "p2")]

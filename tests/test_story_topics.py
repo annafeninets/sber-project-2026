@@ -32,7 +32,7 @@ def test_classify_story_topics_returns_all_labels_above_threshold_sorted(monkeyp
     # Ортонормированный "мир": technology ближе всего к story_vector, ai чуть
     # дальше но всё ещё выше порога, остальные - явно ниже.
     vectors_by_text = {seeds["technology"]: [1.0, 0.0, 0.0], seeds["ai"]: [0.8, 0.6, 0.0]}
-    for slug, seed in seeds.items():
+    for _slug, seed in seeds.items():
         vectors_by_text.setdefault(seed, [0.0, 0.0, 1.0])
 
     fake_model = FakeEmbeddingModel(vectors_by_text, story_vector=[1.0, 0.0, 0.0])

@@ -36,11 +36,7 @@ class FakeStoryRepositoryBase:
 def test_persist_stories_creates_one_update_covering_all_articles_of_a_brand_new_story(monkeypatch) -> None:
     created_updates: list[tuple[int, list[int]]] = []
     created_story = SimpleNamespace(
-        id=99, 
-        article_count=0, 
-        centroid_embedding=None, 
-        centroid=None,
-        title="Новое событие"
+        id=99, article_count=0, centroid_embedding=None, centroid=None, title="Новое событие"
     )
 
     class FakeStoryRepository(FakeStoryRepositoryBase):
@@ -87,11 +83,11 @@ def test_persist_stories_creates_update_only_for_newly_linked_articles_on_merge(
     # Уже существующая история: статья id=1 была привязана в ПРЕДЫДУЩЕМ
     # прогоне; новый прогон приносит статью id=3 про то же событие.
     existing_story = SimpleNamespace(
-        id=5, 
-        article_count=1, 
-        centroid_embedding=[1.0, 0.0], 
+        id=5,
+        article_count=1,
+        centroid_embedding=[1.0, 0.0],
         centroid=[1.0, 0.0],
-        title="Продолжение события"  # Add title attribute
+        title="Продолжение события",  # Add title attribute
     )
 
     class FakeStoryRepository(FakeStoryRepositoryBase):
@@ -141,11 +137,11 @@ def test_persist_stories_creates_update_only_for_newly_linked_articles_on_merge(
 def test_persist_stories_does_not_create_an_update_when_nothing_new_is_linked(monkeypatch) -> None:
     """Повторный прогон, находящий те же самые статьи, не должен плодить пустые обновления."""
     existing_story = SimpleNamespace(
-        id=5, 
-        article_count=1, 
-        centroid_embedding=[1.0, 0.0], 
+        id=5,
+        article_count=1,
+        centroid_embedding=[1.0, 0.0],
         centroid=[1.0, 0.0],
-        title="Событие"  # Add title attribute
+        title="Событие",  # Add title attribute
     )
     create_update_calls: list[tuple[int, list[int]]] = []
 

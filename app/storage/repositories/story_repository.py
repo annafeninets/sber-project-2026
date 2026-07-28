@@ -191,12 +191,7 @@ class StoryRepository(BaseRepository):
         return update
 
     def get_latest_update(self, story_id: int) -> StoryUpdate | None:
-        stmt = (
-            select(StoryUpdate)
-            .where(StoryUpdate.story_id == story_id)
-            .order_by(StoryUpdate.id.desc())
-            .limit(1)
-        )
+        stmt = select(StoryUpdate).where(StoryUpdate.story_id == story_id).order_by(StoryUpdate.id.desc()).limit(1)
         return self.db.execute(stmt).scalar_one_or_none()
 
     def get_open_update(self, story_id: int) -> StoryUpdate | None:
@@ -229,7 +224,7 @@ class StoryRepository(BaseRepository):
 
     def list_updates_without_summary(self, topic_id: int, limit: int = 5) -> Sequence[StoryUpdate]:
         """
-        Последние обновления которым ещё не сгенерировали саммари. 
+        Последние обновления которым ещё не сгенерировали саммари.
         теперь саммари живёт на уровне конкретного батча (StoryUpdate), а не
         накопительно на всей Story.
         """

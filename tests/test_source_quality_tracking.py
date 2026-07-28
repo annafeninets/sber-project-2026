@@ -158,6 +158,8 @@ def test_check_source_quality_ignores_stats_with_no_samples(monkeypatch) -> None
     pipeline._check_source_quality()
 
     assert warnings == []
+
+
 def test_check_source_quality_applies_auto_action_when_enabled(monkeypatch) -> None:
     """
     С SOURCE_QUALITY_AUTO_ACTION_ENABLED=True плохие домены/source_type не
@@ -203,4 +205,4 @@ def test_check_source_quality_does_not_touch_redis_when_auto_action_disabled(mon
     monkeypatch.setattr(pipeline.redis_client, "set_auto_denylisted_domains", _must_not_be_called)
     monkeypatch.setattr(pipeline.redis_client, "set_auto_demoted_source_types", _must_not_be_called)
 
-    pipeline._check_source_quality()  # must not raise    
+    pipeline._check_source_quality()  # must not raise

@@ -30,9 +30,7 @@ class FakeStoryRepo:
         pass
 
     def list_top_recent(self, *, since, until, canonical_topic_id, limit):
-        self.calls.append(
-            dict(since=since, until=until, canonical_topic_id=canonical_topic_id, limit=limit)
-        )
+        self.calls.append(dict(since=since, until=until, canonical_topic_id=canonical_topic_id, limit=limit))
         return self.stories
 
 

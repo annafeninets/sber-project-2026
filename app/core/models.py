@@ -101,9 +101,7 @@ class StoryUpdate(Base):
 
 class StoryUpdateArticle(Base):
     __tablename__ = "story_update_articles"
-    story_update_id: Mapped[int] = mapped_column(
-        ForeignKey("story_updates.id", ondelete="CASCADE"), primary_key=True
-    )
+    story_update_id: Mapped[int] = mapped_column(ForeignKey("story_updates.id", ondelete="CASCADE"), primary_key=True)
     article_id: Mapped[int] = mapped_column(ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True)
 
 
@@ -118,9 +116,7 @@ class StoryUpdateRead(Base):
     __tablename__ = "story_update_reads"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
-    story_update_id: Mapped[int] = mapped_column(
-        ForeignKey("story_updates.id", ondelete="CASCADE"), primary_key=True
-    )
+    story_update_id: Mapped[int] = mapped_column(ForeignKey("story_updates.id", ondelete="CASCADE"), primary_key=True)
     read_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

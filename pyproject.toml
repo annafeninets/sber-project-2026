@@ -66,6 +66,7 @@ priority = "explicit"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-m 'not integration'"
 markers = ["integration: requires Docker services or external network"]
 
 [tool.ruff]

@@ -1,6 +1,6 @@
 from functools import lru_cache
 
-from pydantic import Field, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
@@ -62,6 +62,7 @@ class Settings(BaseSettings):
     LOG_FILE: str | None = None
 
     OPENCODE_MODEL: str = "opencode/big-pickle"
+    OPENCODE_API_KEY: SecretStr | None = None
     OPENCODE_TIMEOUT_SECONDS: int = Field(default=180, ge=10, le=900)
     OPENCODE_MAX_ATTEMPTS: int = Field(default=2, ge=1, le=3)
     CELERY_BROKER_URL: str | None = None
@@ -272,11 +273,19 @@ class Settings(BaseSettings):
 
     @property
     def source_domain_denylist_set(self) -> set[str]:
-        return {domain.strip().lower().removeprefix("www.") for domain in self.SOURCE_DOMAIN_DENYLIST.split(",") if domain.strip()}
+        return {
+            domain.strip().lower().removeprefix("www.")
+            for domain in self.SOURCE_DOMAIN_DENYLIST.split(",")
+            if domain.strip()
+        }
 
     @property
     def source_domain_allowlist_set(self) -> set[str]:
-        return {domain.strip().lower().removeprefix("www.") for domain in self.SOURCE_DOMAIN_ALLOWLIST.split(",") if domain.strip()}
+        return {
+            domain.strip().lower().removeprefix("www.")
+            for domain in self.SOURCE_DOMAIN_ALLOWLIST.split(",")
+            if domain.strip()
+        }
 
     @property
     def celery_broker_url(self) -> str:
