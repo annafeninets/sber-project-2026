@@ -1,21 +1,26 @@
-# AI News Aggregator — реализация бэкенда
+# AI News Aggregator. Реализация бэкенда
+---
 
 Документ описывает бэкенд проекта «AI News Aggregator»: архитектуру, модель
-данных, полный цикл обработки новости, ML/NLP-компоненты, персонализацию,
-авторизацию, API и инфраструктуру. Составлен по фактическому коду репозитория,
-без домыслов — каждый раздел можно открыть и показать соответствующий файл.
-
+данных, полный цикл обработки новости, ML/NLP-компоненты, фильтрацию и
+контроль качества источников, персонализацию, авторизацию, API и
+инфраструктуру.
 ---
 
 ## 1. Что делает система
 
 Бэкенд собирает новости из нескольких источников (RSS, поисковые/news API),
-скачивает и извлекает текст статьи, определяет язык и переводит на русский,
-устраняет дубликаты, строит векторные embeddings, группирует статьи в единые
-события («сюжеты», Story) через кластеризацию, доразмечает эти сюжеты темами
-и генерирует их краткое AI-summary, а затем отдаёт персонализированную ленту
-через FastAPI: с учётом явных подписок пользователя, его неявного поведения
-(лайки/дочитывания/закладки), свежести и достоверности материала.
+**фильтрует** найденное (домены, кликбейт, шаблонный спам, релевантность
+запросу), скачивает и извлекает текст статьи, определяет язык и переводит на
+русский, устраняет дубликаты, строит векторные embeddings, группирует статьи
+в единые события («сюжеты», Story) через кластеризацию, доразмечает эти
+сюжеты темами и генерирует их краткое AI-summary, а затем отдаёт
+персонализированную ленту через FastAPI: с учётом явных подписок
+пользователя, его неявного поведения (лайки/дочитывания/закладки), свежести
+и достоверности материала. Качество источников при этом не статично —
+система сама копит статистику по каждому домену/типу источника и умеет
+(опционально) автоматически временно исключать те, что систематически не
+извлекаются.
 
 ---
 
@@ -24,17 +29,18 @@
 | Слой | Технология |
 |---|---|
 | HTTP API | FastAPI (Python), Uvicorn |
-| Очередь фоновых задач | Celery + Redis (broker и cache) |
-| Основная БД | PostgreSQL + SQLAlchemy (async-репозитории) + Alembic-миграции |
+| Очередь фоновых задач | Celery + Redis (broker и cache); для одноразового поиска — FastAPI `BackgroundTasks` + Redis-backed `TaskStore` (см. §5.1.2) |
+| Основная БД | PostgreSQL + SQLAlchemy (репозитории) + Alembic-миграции |
 | Векторный индекс | Qdrant |
-| Embeddings | `BAAI/bge-m3` (sentence-transformers) |
+| Embeddings | `BAAI/bge-m3` (sentence-transformers) — используется и для кластеризации, и для relevance-фильтра, и для тегирования тем |
 | Извлечение текста статьи | `trafilatura` |
-| NER / ключевые слова | spaCy (`ru_core_news_sm`) + KeyBERT-подобный извлекатель |
+| NER / ключевые слова | spaCy (`ru_core_news_sm`) + KeyBERT (на базе уже загруженной BGE-M3) |
 | Перевод и AI-summary | OpenCode CLI (запускается как subprocess, модель задаётся `OPENCODE_MODEL`) |
-| Кластеризация | scikit-learn `DBSCAN` по косинусному расстоянию embeddings |
+| Кластеризация | scikit-learn `DBSCAN` по косинусному расстоянию embeddings + time gate |
+| Фильтрация источников | собственные модули: `app/discovery/domains.py`, `app/discovery/clickbait.py`, relevance-фильтр на embeddings |
 | Аутентификация | Argon2-хэш пароля (`pwdlib`), JWT access-токен, ротируемый refresh-токен в `HttpOnly`-cookie |
 | Контейнеризация | Docker Compose: `api`, `worker`, `frontend` (Nginx + Vue 3 SPA), `postgres`, `redis`, `qdrant`, опционально `miniflux` |
-| Тесты | pytest (182+ тестов), `ruff` для линтинга/форматирования |
+| Тесты | pytest (**191** тестов на момент написания), `ruff` для линтинга/форматирования |
 
 ---
 
@@ -51,11 +57,13 @@ FastAPI (app/api/main.py) ───────────────► Postg
    │                         пользователи, темы, подписки,
    │ Celery task             статьи, сюжеты, refresh-токены, read state
    ▼
-Redis (broker/cache/lock) ◄────► Celery worker (app/worker.py)
+Redis (broker/cache/lock/task-status) ◄────► Celery worker (app/worker.py)
                                      │
                                      ▼
-   app/pipeline.py: DiscoverySource[] → download → extract →
-   language detect → translation → dedup → save
+   app/discovery/clients/service.py: source.fetch() × N →
+       denylist → clickbait → template-spam → relevance-filter →
+   app/pipeline.py: download → extract → language detect →
+       translation → dedup → save
                                      │
                                      ├──► PostgreSQL (Article)
                                      ├──► BGE-M3 embeddings → Qdrant
@@ -68,12 +76,13 @@ Redis (broker/cache/lock) ◄────► Celery worker (app/worker.py)
 | Каталог | Отвечает за | Чего там не должно быть |
 |---|---|---|
 | `app/api` | HTTP, auth-зависимости, DTO/валидация | discovery и ML-циклы |
-| `app/discovery` | получение ссылок/метаданных из внешних источников | запись в БД |
-| `app/ingestion` | скачивание, извлечение текста, язык, перевод, дедупликация | HTTP-эндпоинты |
-| `app/processing` | embeddings, кластеризация, NER, ключевые слова, story-linking | пользовательские права |
-| `app/storage` | клиенты хранилищ и репозитории | бизнес-оркестрация |
-| `app/pipeline.py` | порядок полного цикла сбора | детали конкретного API-провайдера |
-| `app/worker.py` | Celery-задачи | периодическое расписание (его нет) |
+| `app/discovery` | получение ссылок/метаданных из внешних источников **и их фильтрация** (denylist/clickbait/spam/relevance) | запись в БД |
+| `app/ingestion` | скачивание, извлечение текста, язык, перевод, дедупликация, обогащение | HTTP-эндпоинты |
+| `app/processing` | embeddings, кластеризация, NER, ключевые слова, story-linking, тегирование тем | пользовательские права |
+| `app/storage` | клиенты хранилищ и репозитории (в т.ч. `source_quality_repository.py`) | бизнес-оркестрация |
+| `app/pipeline.py` | порядок полного цикла сбора, `story_trust_score`, авто-действия по качеству источников | детали конкретного API-провайдера |
+| `app/tasks.py` | Redis-backed `TaskStore` для `/discovery/search` | Celery-специфика |
+| `app/worker.py` | Celery-задачи (`/topics/{id}/run`) | периодическое расписание (его нет) |
 | `app/personalization.py` | формула ранжирования ленты | доступ к БД |
 | `app/trigger_engine.py` | уведомления по подпискам-триггерам | NLP-сопоставление |
 | `app/digest_generator.py` | сборка дайджестов без LLM | генерация текста |
@@ -81,9 +90,10 @@ Redis (broker/cache/lock) ◄────► Celery worker (app/worker.py)
 Это разделение — сознательное архитектурное решение: **discovery полностью
 изолирован** от ingestion/ML/БД/очереди/API (см. `docs/discovery-provider.md`).
 Источник новостей обязан вернуть нормализованный список словарей и не имеет
-права сам писать в PostgreSQL или Qdrant. Это позволяет заменить весь способ
-сбора новостей (например, отказаться от Miniflux в пользу другого API), не
-трогая авторизацию, БД, очередь, ML-обработку и frontend.
+права сам писать в PostgreSQL или Qdrant. Фильтрация тоже живёт в
+`app/discovery` — это ещё одна причина, по которой источник остаётся тонким:
+вся логика «отбросить/оставить» одна на всех источников, а не размазана по
+клиентам каждого API.
 
 ### Модель безопасности — два независимых уровня
 
@@ -99,36 +109,28 @@ Redis (broker/cache/lock) ◄────► Celery worker (app/worker.py)
 
 ## 4. Модель данных (PostgreSQL, SQLAlchemy 2.0 style)
 
-Ниже — все таблицы с ключевыми полями и их назначением.
-
 ### 4.1. Контент
 
 **`articles`** — отдельная статья с одного источника.
 `url` (уникален), `title`, `content`, `summary`, `language` /
 `original_language`, `authors` (JSON), `published_date`, `source`,
-`source_type`, `hash` (SHA256 содержимого, уникален — второй уровень
-дедупликации помимо URL), `embedding_id`, `importance_score`,
-`summary_generated_by` (`extractive` / AI), `keywords` (JSON-список),
-`entities` (JSON, NER), `search_vector` — **STORED generated column**
-Postgres (`TSVECTOR`), пересчитывается СУБД автоматически при
-`INSERT`/`UPDATE` `title`/`summary`/`content` и используется для полнотекстового
-поиска; на SQLite (юнит-тесты) рендерится как обычный `TEXT`.
+`source_type`, `hash` (SHA256 содержимого, уникален), `embedding_id`,
+`importance_score`, `summary_generated_by` (`extractive` / AI), `keywords`
+(JSON-список), `entities` (JSON, NER), `search_vector` — **STORED generated
+column** Postgres (`TSVECTOR`), пересчитывается СУБД автоматически при
+`INSERT`/`UPDATE` `title`/`summary`/`content` и используется для
+полнотекстового поиска; на SQLite (юнит-тесты) рендерится как обычный
+`TEXT`.
 
 **`stories`** — событие: объединение нескольких статей об одном и том же.
-`cluster_id` (уникален), `centroid` / `centroid_embedding` (вектор центра
-кластера для сопоставления с будущими прогонами), `article_count`,
-`topic_id` (какой discovery-топик привёл к этому сюжету).
+`cluster_id` (уникален), `centroid`/`centroid_embedding`, `article_count`,
+`topic_id`.
 
 **`story_updates`** — «батч» сюжета: статьи, добавленные к Story за один
 конкретный прогон discovery, плюс summary, составленное **только** из них.
-Ключевое архитектурное решение: **Story — постоянна, StoryUpdate — то, что
-пользователь реально читает** и что можно пометить прочитанным отдельно от
-самого события, которое продолжает жить и пополняться дальше.
+**Story — постоянна, StoryUpdate — то, что пользователь реально читает.**
 
-**`story_update_reads`** — пользователь прочитал конкретный `StoryUpdate`.
-Без `DELETE` (в отличие от чтения статей) — откат в непрочитанное для сюжета
-не имеет смысла: как только появится новый батч статей, сюжет и так вернётся
-в ленту.
+**`story_update_reads`** — прочитанные `StoryUpdate` (без `DELETE`).
 
 **`topic_articles`**, **`story_articles`**, **`story_update_articles`** —
 связующие many-to-many таблицы.
@@ -138,58 +140,37 @@ Postgres (`TSVECTOR`), пересчитывается СУБД автомати�
 **`users`** — `email` (уникален), `password_hash` (Argon2 через `pwdlib`).
 
 **`topics`** — discovery-запрос (`query`), системный или пользовательский
-(`is_system`, `owner_id`), `UniqueConstraint(owner_id, query)` — пользователь
-не может дважды создать одну и ту же тему.
+(`is_system`, `owner_id`), `UniqueConstraint(owner_id, query)`.
 
 **`user_topics`** — подписка пользователя на топик (то, что видно в ленте).
 
-**`user_triggers`** — «следить за: OpenAI / NVIDIA / Ukraine» — **отдельная**
-от `user_topics` таблица: подписка на *уведомления* по конкретному топику,
-независимо от того, подписан ли пользователь на него в ленте.
-`UniqueConstraint(user_id, topic_id)`.
+**`user_triggers`** — «следить за: OpenAI / NVIDIA / Ukraine» — отдельная
+от `user_topics` таблица. `UniqueConstraint(user_id, topic_id)`.
 
-**`refresh_tokens`** — хранится **SHA256 хэш** refresh-токена, а не сам
-секрет; `expires_at`, `revoked_at` — ротация делает использованный токен
-недействительным.
+**`refresh_tokens`** — хранится **SHA256 хэш** refresh-токена.
 
-**`user_reads`** — прочитанные статьи (в отличие от `story_update_reads`,
-здесь есть `DELETE` — статью можно снова пометить непрочитанной).
+**`user_reads`** — прочитанные статьи (с `DELETE`).
 
 ### 4.3. Персонализация и вовлечённость
 
-**`user_actions`** — агрегированное (не событийное!) состояние вовлечённости
-пользователя в конкретную Story: одна строка на пару `(user_id, story_id)`,
-которая **обновляется**, а не логируется построчно на каждое действие.
-Поля: `opened`, `read_time_seconds`, `scroll_depth` (хранят **максимум**, а
-не последнее значение — несколько заходов в одну историю должны накапливать
-вовлечённость, а не перезаписываться более коротким повторным заходом),
-`progress_reported` (флаг, отличающий «прогресс ещё не присылали» от
-«подтверждённо почти не читал»), `liked`, `disliked`, `bookmarked`, `shared`,
-`opened_source` (перешёл по ссылке на оригинал — более сильный сигнал, чем
-чтение summary в приложении).
+**`user_actions`** — агрегированное состояние вовлечённости пользователя в
+конкретную Story: `opened`, `read_time_seconds`, `scroll_depth` (максимум),
+`progress_reported`, `liked`, `disliked`, `bookmarked`, `shared`,
+`opened_source`.
 
-**`canonical_topics`** — фиксированный справочник тем (не растёт сам, не
-генерируется LLM): классификатор выбирает теги *из* этого списка для Story,
-это отдельная сущность от `topics` (discovery-запрос).
+**`canonical_topics`** — фиксированный справочник тем (не растёт сам).
 
-**`story_topics`** — мульти-лейбл: одна Story может относиться сразу к
-нескольким `CanonicalTopic`.
+**`story_topics`** — мульти-лейбл разметка Story.
 
-**`notifications`** — создаётся Trigger Engine при появлении нового
-`StoryUpdate` у Story с топиком, на который подписан `UserTrigger`.
-`read_at` (отметил прочитанным) и **отдельно** `clicked_at` (реально перешёл
-к Story) — без второго поля нечем измерить, работает ли Trigger Engine
-реально, а не просто шумит уведомлениями.
+**`notifications`** — `read_at` и отдельно `clicked_at`.
 
-**`digests`** — готовый дайджест (утренний/вечерний/недельный).
-`story_ids` хранит **порядок id**, а не замороженный снимок контента: при
-отдаче клиенту актуальные заголовок/summary достаются заново — они могли
-обновиться уже после сборки дайджеста.
+**`digests`** — `story_ids` хранит порядок id, не замороженный контент.
 
-**`source_quality_samples`** — телеметрия по каждой попытке извлечь текст
-статьи в продакшен-пайплайне (домен, исход, длина текста, язык не определён).
-Копится сама на каждом обычном прогоне — кандидаты в domain denylist видны по
-агрегату за N дней, а не только вручную по интеграционному тесту.
+**`source_quality_samples`** — телеметрия по **каждой** попытке извлечь
+текст статьи (домен, `source_type`, исход: `success`/`too_short`/`failed`,
+длина текста, `language_unknown`). Это фактическая основа для §5.1.1 ниже —
+не отдельная фича, а низлежащий журнал, на котором стоит вся автоматика
+качества источников.
 
 ---
 
@@ -200,37 +181,31 @@ Postgres (`TSVECTOR`), пересчитывается СУБД автомати�
 ручной запуск темы `POST /topics/{id}/run` (через Celery worker).
 
 ```text
-1. discovering   → DiscoveryService.discover(query, limit)
-                    параллельный опрос всех источников, дедуп по URL,
-                    изоляция ошибки одного провайдера от остальных
-2. extracting    → process_articles(): download + trafilatura extraction
+1. discovering   → DiscoveryService.discover(query, limit) —
+                    источники + вся цепочка фильтров (§5.1.1)
+2. extracting    → process_articles(): download + trafilatura extraction,
+                    отбрасывает статьи короче MIN_ARTICLE_TEXT_LENGTH
 3. (язык/перевод)→ language detection; если язык ≠ ru → перевод через OpenCode
 4. dedup         → по URL (unique) и по SHA256 контента (unique)
 5. save          → Article в PostgreSQL; русскоязычные статьи публикуются
                     в ленте СРАЗУ, не дожидаясь остального обогащения
 6. matching      → привязка найденных статей к Topic (TopicArticle)
 7. indexing      → BGE-M3 embedding одной пачкой (batch) на все новые статьи
-8. clustering    → DBSCAN (cosine distance) группирует статьи в Story
-9. story-linking → story_linker: сравнение центроида нового кластера с
-                    недавними Story той же темы (cosine similarity ≥ порог) —
-                    либо создаётся новая Story, либо кластер становится
-                    StoryUpdate уже существующего события
+8. clustering    → DBSCAN (cosine distance) + time gate группирует статьи в Story
+9. story-linking → сравнение центроида нового кластера с недавними Story
 10. topic-tagging→ classify_story_topics: Story размечается CanonicalTopic
 11. triggers     → Trigger Engine создаёт Notification подписанным пользователям
-12. source-quality→ проверка агрегированного качества источников за окно
-13. summarizing  → OpenCode: AI-summary для 1–2 крупнейших сюжетов за прогон
-                    (лимит специально введён — каждый вызов OpenCode — это
-                    отдельный subprocess до 180 секунд, без лимита прогон с
-                    десятками историй растягивается на часы)
-14. complete     → 100%, GET /jobs/{taskId} → success
+12. importance   → _update_article_importance: coverage + allowlist-бонус (§6.2)
+13. source-quality→ _check_source_quality: агрегированная статистика за окно,
+                    при включённой автоматике — временный auto-denylist/demote
+14. summarizing  → OpenCode: AI-summary для 1–2 крупнейших сюжетов за прогон
+15. complete     → 100%, GET /jobs/{taskId} → success
 ```
 
 Каждая фаза репортит прогресс через `progress_callback` — фронтенд опрашивает
-`GET /jobs/{taskId}` и получает `phase`, `percent`, текст. Это UX-решение:
-пользователь видит не «крутилку», а конкретный этап (поиск → извлечение →
-перевод → индексация → кластеризация → summary).
+`GET /jobs/{taskId}` и получает `phase`, `percent`, текст.
 
-### 5.1. Discovery — источники новостей
+### 5.1. Discovery — источники и фильтрация
 
 Единый контракт (`app/discovery/base.py`):
 
@@ -241,200 +216,340 @@ class DiscoverySource(ABC):
     def source_type(self) -> SourceType: ...
 ```
 
-Подключённые провайдеры (`app/discovery/clients/`): RSS (`rss_client.py`),
-Miniflux (`miniflux.py`), Tavily, Serper, You.com, SearchAPI, Brave,
-TheNewsAPI, Currents, MediaCloud. `DiscoveryService` (`service.py`) вызывает
-их **параллельно** (`asyncio`), ограничивает время каждого источника,
-изолирует ошибку одного провайдера от остальных, дедуплицирует по URL и
-применяет общий `limit`. Отсутствие API-ключа у провайдера не ломает цикл —
-источник просто возвращает пустой список.
+Подключённые провайдеры (`app/discovery/clients/`): RSS (лента `lenta.ru`,
+`rbc.ru`, BBC, NYT World), Miniflux, Tavily, Serper, You.com, SearchAPI,
+Brave, TheNewsAPI, Currents, MediaCloud — 10 источников, оркеструются
+`DiscoveryService.discover()` (`app/discovery/clients/service.py`).
+
+`query=None` — «фоновый» режим: только источники-фиды (RSS/Miniflux/
+MediaCloud с wildcard) отдают последние новости, поисковые движки себя
+пропускают. `query="..."` — целевой поиск: поисковые движки реально ищут по
+запросу.
+
+Источники опрашиваются **параллельно** (`asyncio.gather`), с таймаутом
+`SOURCE_TIMEOUT_SECONDS = 30` на каждый — упавший или зависший источник не
+блокирует остальные и просто отдаёт пустой список.
+
+#### 5.1.1. Конвейер фильтрации — до того, как статья дойдёт до скачивания
+
+Это отдельный, последовательный набор фильтров внутри `discover()`,
+**применяется к сырым результатам источников, до `trafilatura`-извлечения
+полного текста** — соответственно, дёшев (работает по title/URL/description,
+не по полному тексту страницы). Порядок фильтров в коде именно такой:
+
+**1. Domain denylist/allowlist** (`app/discovery/domains.py` +
+`settings.SOURCE_DOMAIN_DENYLIST/ALLOWLIST`, `,`-разделённый список доменов
+в `.env`). `denylist` объединяется с динамическим авто-denylist из Redis
+(см. пункт 5 ниже), если `SOURCE_QUALITY_AUTO_ACTION_ENABLED`. Домены из
+`denylist` отбрасываются сразу при дедупликации по URL, ещё до остальных
+фильтров — самый дешёвый и самый ранний отсев. `allowlist` здесь не
+участвует напрямую (см. §6.2 — он даёт бонус к `importance_score` позже, а
+не защищает статьи от остальных фильтров).
+
+**2. Clickbait-заголовок** (`app/discovery/clickbait.py::is_clickbait_title`,
+`CLICKBAIT_TITLE_FILTER_ENABLED`). Дешёвая regex-эвристика по заголовку —
+работает **до** скачивания. Три независимых сигнала:
+- избыточная пунктуация (`!!`, `??` — два и более подряд);
+- набор характерных кликбейт-оборотов на русском и английском («вы не
+  поверите», «шок:», «doctors hate this», «you won't believe» и т.п.,
+  regex-список);
+- капслок больше 70% букв в заголовке (`_caps_ratio`, считается только если
+  в заголовке ≥ 8 буквенных символов — короткие заголовки капслоком не
+  штрафуются, слишком шумный сигнал).
+
+**3. Template-spam по домену** (`find_templated_domains`,
+`TEMPLATE_SPAM_FILTER_ENABLED`). Отдельная проблема от кликбейта: домен,
+который в одном прогоне приносит `TEMPLATE_SPAM_MIN_ARTICLES` (по умолчанию
+4) и больше статей с почти одинаковой структурой заголовка — характерный
+паттерн финансовых/спам-агрегаторов вроде «X to release earnings on
+Tuesday» под разные компании. Сравнение — по overlap coefficient множеств
+слов заголовков (пересечение, делённое на **меньшее** множество, не на
+объединение как в Jaccard) — специально выбран overlap, а не Jaccard: два
+шаблонных заголовка обычно отличаются 1–2 словами (название компании/дата),
+и Jaccard через объединение излишне наказывает именно за эти различающиеся
+слова, хотя весь остальной «скелет» заголовка идентичен. При среднем
+overlap ≥ `TEMPLATE_SPAM_MIN_SIMILARITY` (0.55) домен целиком исключается
+из этого прогона.
+
+**4. Relevance-фильтр для generic-поиска** (`_filter_by_relevance`,
+`RELEVANCE_FILTER_ENABLED`, применяется только если `query` задан). Отдельно
+от трёх предыдущих: применяется **только** к статьям от
+`GENERIC_SEARCH_SOURCE_TYPES` (SearchApi/Tavily/Serper/Brave/You.com) — эти
+источники ищут по ключевым словам без гарантии тематической близости и были
+основным источником «нерелевантных» статей в выдаче. Механика: embedding
+`title + description` каждой такой статьи сравнивается косинусной близостью
+с embedding самого `query`; ниже `RELEVANCE_MIN_SIMILARITY` (0.28) — статья
+отбрасывается. Отдельная защита от ложного срабатывания: если `query`
+короче ~10 символов, BGE-M3 не строит для него содержательный embedding
+(нулевой вектор-заглушка) — в этом случае фильтр **пропускает всё**, чтобы
+не отбросить весь generic-поиск из-за невозможности посчитать похожесть, а
+не из-за реальной нерелевантности.
+
+Статьи, отброшенные этим фильтром, **не** попадают в `source_quality_samples`
+— «нерелевантно запросу» и «домен плохо извлекается» два независимых
+сигнала: источник, который иногда приносит статьи не по теме, может при
+этом прекрасно извлекать полный текст, и смешивание сигналов занизило бы
+его `extraction_success_rate` за то, что не имеет отношения к качеству
+извлечения.
+
+**5. Автоматический (опциональный) auto-denylist/auto-demote по
+накопленной статистике** — замыкает контур обратной связи: `_check_source_quality`
+(`app/pipeline.py`, выполняется в конце каждого `run_discovery_cycle`, но
+throttled Redis-локом на `SOURCE_QUALITY_CHECK_COOLDOWN_HOURS` = 24ч, чтобы
+не пересчитывать одно и то же на каждом обычном прогоне) агрегирует
+`source_quality_samples` за `SOURCE_QUALITY_LOOKBACK_DAYS` (14 дней), и для
+доменов/`source_type`, у которых `extraction_success_rate` ниже
+`SOURCE_QUALITY_MIN_SUCCESS_RATE` (30%) при достаточном числе сэмплов
+(`SOURCE_QUALITY_MIN_SAMPLES` = 20 — меньше не доверяем проценту, 2 неудачи
+из 2 не значат «источник плохой»), пишет `WARNING` в лог. Если
+`SOURCE_QUALITY_AUTO_ACTION_ENABLED=true` (по умолчанию выключено —
+осознанно консервативный дефолт), это не просто лог: плохие домены
+временно уходят в Redis-хранимый `auto_denylisted_domains` (пересекается
+со статическим `SOURCE_DOMAIN_DENYLIST` в discover()), а плохие
+`source_type` — в `auto_demoted_source_types` (пересекается со статическим
+`GENERIC_SEARCH_SOURCE_TYPES` при расчёте `importance_score`, см. §6.2).
+Оба набора хранятся в Redis с TTL `SOURCE_QUALITY_AUTO_ACTION_TTL_HOURS`
+(72ч) — **полной перезаписью** на каждом подтверждении, не накоплением:
+действие держится ровно пока проблема продолжает подтверждаться на
+очередной проверке и само истекает, если качество источника незаметно
+восстановилось, а перепроверка почему-то не запускалась. Раньше это была
+ручная процедура («прочитать WARNING в логе → вручную поправить `.env`»);
+теперь можно включить полную автоматизацию одним флагом.
+
+**6. Минимальная длина текста** (`MIN_ARTICLE_TEXT_LENGTH` = 150 символов,
+`app/ingestion/pipeline.py::_download_and_extract_all`) — формально уже не
+discovery-фильтр, а следующий этап (extracting), но логически завершает
+цепочку отсева: статья, прошедшая все фильтры выше, всё равно скачивается и
+проверяется на длину извлечённого текста — и после `trafilatura`, и после
+RSS-фолбэка. Короткий/пустой текст почти всегда значит, что извлечение не
+удалось (paywall, JS-рендеринг, антибот-страница). Именно на этом шаге
+пишется `source_quality_samples` с исходом `too_short`/`failed`/`success` —
+топливо для пункта 5.
+
+Итоговый лог одного прогона по каждому источнику: `"Source X contributed N
+unique articles (total fetched: M, skipped K denylisted)"` — сразу видно,
+сколько источник принёс и сколько из этого отсеялось на уровне denylist.
+
+#### 5.1.2. Два разных механизма фоновых задач
+
+Важная архитектурная деталь, которую легко упустить: в проекте **два
+независимых способа** уводить discovery в фон, для разных эндпоинтов:
+
+| | `POST /topics/{id}/run` | `POST /discovery/search` |
+|---|---|---|
+| Исполнитель | Celery worker (отдельный контейнер) | FastAPI `BackgroundTasks` (тот же процесс API) |
+| Блокировка от дублей | Redis-lock на `topic_id` (`TOPIC_JOB_LOCK_SECONDS`) | нет — каждый вызов создаёт новую задачу |
+| Хранилище статуса | Celery result backend | `app/tasks.py::TaskStore` — свой минимальный стейт-машин (`pending → running → done/failed`) поверх `redis_client.set_task_status/get_task_status`, TTL `DISCOVERY_SEARCH_TASK_TTL_SECONDS` (1ч) |
+| Зачем разделены | Периодически перезапускаемая, тяжёлая, привязанная к теме задача | Разовый, «попробовать сейчас» поиск без создания темы |
+
+`TaskStore` специально сделан на Redis, а не на словаре в памяти процесса —
+в комментарии к `app/tasks.py` явно объясняется, почему: раньше это был
+словарь в памяти, который терялся при рестарте `uvicorn` и не работал бы
+корректно с несколькими репликами API (воркер, принявший `POST`, мог
+оказаться не тем воркером, который примет последующий `GET` на статус).
 
 ### 5.2. Ingestion — извлечение, язык, перевод, обогащение
 
 `app/ingestion/pipeline.py::process_articles`:
 
-- **download + extract**: `trafilatura` скачивает исходную страницу и
-  извлекает основной текст (а не полагается на `summary` из фида/API,
-  которое может быть просто описанием, а не текстом статьи);
-- **language detection**: определение языка исходного текста;
-- **translation**: если язык не `ru`, текст уходит в OpenCode на перевод;
-  если перевод не удался или язык не определён — статья не пропадает
-  из ленты полностью, но и не публикуется как русскоязычная;
-- **dedup**: по `url` (unique index) и по `hash` — SHA256 нормализованного
-  содержимого (защита от статей с разными URL, но идентичным текстом,
-  например при синдикации через несколько агрегаторов);
-- **enrichment**: `keywords` (KeyBERT-подобный экстрактор, до 8 на статью) и
-  `entities` (spaCy NER, `ru_core_news_sm`, до 10 на статью) — считаются
-  **батчами** (`_enrich_articles_batch`), а не по одной статье, ради
-  производительности;
-- **source quality telemetry**: каждая попытка извлечения (успех/неудача,
-  длина текста, домен) записывается в `source_quality_samples`.
+- **download + extract**: `trafilatura`, с фолбэком на RSS-описание, если
+  извлечение не удалось;
+- **min length reject**: см. §5.1.1, пункт 6;
+- **language detection + translation**: если язык не `ru` → OpenCode;
+- **dedup**: по `url` и по `hash` (SHA256 нормализованного содержимого);
+- **enrichment**: `keywords` (KeyBERT, до 8) и `entities` (spaCy NER, до 10)
+  — батчами (`_enrich_articles_batch`), не по одной статье;
+- **source quality telemetry**: каждая попытка извлечения записывается в
+  `source_quality_samples` — включая отброшенные (`too_short`/`failed`), не
+  только успешные: именно отброшенные статьи — главный сигнал для §5.1.1.
 
 ### 5.3. Processing — embeddings, кластеризация, связывание сюжетов
 
-**Embeddings** (`app/processing/embeddings.py`) — модель `BAAI/bge-m3`
-(размерность 1024), считается одной пачкой на все новые статьи прогона —
-батчинг снижает накладные расходы по сравнению с эмбеддингом каждой статьи
-по отдельности. Вектор пишется в Qdrant (коллекция `news_articles`) с
-`article_id` в payload.
+**Embeddings** (`app/processing/embeddings.py`) — `BAAI/bge-m3` (1024),
+батчем на все новые статьи прогона → Qdrant (`news_articles`).
 
-**Кластеризация** (`app/processing/clustering.py`) — `DBSCAN` со
-scikit-learn поверх **precomputed cosine distance matrix**:
-`eps = 0.32`, `min_samples = 2`. Отдельная деталь реализации — **time
-gate**: перед кластеризацией матрица расстояний модифицируется так, что
-пары статей с разрывом публикации больше `STORY_CLUSTER_MAX_TIME_GAP_HOURS`
-получают гарантированно большое расстояние (`1000.0`, заведомо больше
-`eps`) — иначе DBSCAN мог бы объединить в один кластер семантически похожие,
-но никак не связанные по времени публикации, статьи (например, тот же повод
-случившийся с разницей в месяцы). Статьи без embedding в кластеризацию не
-попадают; `min_samples=2` означает, что кластер размера 1 (после time-gate)
-DBSCAN пометит как шум (`label == -1`) — такие статьи всё равно становятся
-Story, просто «синглтоном» (`singleton_{idx}`), а не «шумом мимо ленты».
+**Кластеризация** (`app/processing/clustering.py`) — `DBSCAN`, `eps=0.32`,
+`min_samples=2`, precomputed cosine distance matrix + **time gate**: пары
+статей с разрывом публикации больше `STORY_CLUSTER_MAX_TIME_GAP_HOURS`
+получают расстояние `1000.0` (≫ eps), чтобы не объединить в один кластер
+семантически похожие, но не связанные по времени статьи. Статья без пары
+после time gate — `label=-1`, шум для DBSCAN, но всё равно становится
+Story-«синглтоном».
 
-**Story linking** (`app/processing/story_linker.py`) — решает задачу
-«это то же событие, что было в прошлом прогоне, или новое?»:
-у каждой Story хранится **нормализованный центроид** её embeddings
-(`centroid_embedding`). Для нового кластера считается его собственный
-центроид и сравнивается через `cosine_similarity` с центроидами недавних
-(`STORY_MATCH_LOOKBACK_DAYS`) Story той же темы. При совпадении выше порога
-(`STORY_MATCH_SIMILARITY_THRESHOLD = 0.72`) новые статьи становятся не новой
-Story, а очередным `StoryUpdate` существующей, а центроид пересчитывается
-(`merge_centroid`) **с учётом прежнего размера кластера** (взвешенное
-среднее, а не простое перезаписывание) — это позволяет одному событию
-«жить» и пополняться новостями между разными запусками discovery, а не
-дробиться на дубликаты историй при каждом новом прогоне.
+**Story linking** (`app/processing/story_linker.py`) — сравнение центроида
+нового кластера с центроидами недавних (`STORY_MATCH_LOOKBACK_DAYS`) Story
+той же темы; порог `STORY_MATCH_SIMILARITY_THRESHOLD = 0.72`; `merge_centroid`
+— взвешенное среднее с учётом прежнего размера кластера.
 
-**Story topics** (`app/processing/story_topics.py`) — размечает Story
-тегами из фиксированного справочника `canonical_topics` через сравнение
-embedding текста Story с embeddings названий тем (`STORY_TOPIC_MIN_SIMILARITY
-= 0.22`), берёт до `STORY_TOPIC_MAX_LABELS = 3` тем.
+**Story topics** (`app/processing/story_topics.py`) — `canonical_topics`,
+`STORY_TOPIC_MIN_SIMILARITY = 0.22`, до `STORY_TOPIC_MAX_LABELS = 3`.
 
 ### 5.4. AI-обработка текста: перевод и summary (OpenCode)
 
-`app/opencode_runner.py` — вызывает OpenCode CLI как **subprocess**
-(не отдельный HTTP-сервис) с таймаутом `OPENCODE_TIMEOUT_SECONDS = 180` и
-до `OPENCODE_MAX_ATTEMPTS = 2` попыток; модель задаётся строкой
-`provider/model` в `OPENCODE_MODEL`. Используется для:
+`app/opencode_runner.py` — subprocess, `OPENCODE_TIMEOUT_SECONDS = 180`, до
+`OPENCODE_MAX_ATTEMPTS = 2`. Перевод (`app/translation.py`), summary статьи
+(`app/article_summarization.py`), итоговый summary Story
+(`app/pipeline.py::_summarize_stories`, ограничено `max_stories_to_summarize`/
+`max_articles_per_story`). Промпт вынесен в
+`.opencode/skills/news-event-summary/SKILL.md`.
 
-- перевода текста статьи на русский (`app/translation.py`);
-- summary отдельной статьи (`app/article_summarization.py`) —
-  `summary_generated_by` в `articles` различает экстрактивный summary
-  (`extractive`, дешёвый fallback) и AI-сгенерированный;
-- итогового summary Story (`app/pipeline.py::_summarize_stories`) — сводит
-  несколько статей одного события в единый связный текст, ограничено
-  `max_stories_to_summarize` и `max_articles_per_story` за прогон именно
-  из-за стоимости subprocess-вызова.
-
-Формат промпта/инструкции для OpenCode вынесен в отдельный skill-файл
-`.opencode/skills/news-event-summary/SKILL.md`, а не хардкожен в Python —
-это позволяет менять поведение AI-summary без релиза кода.
-
-Есть также самостоятельный HTTP-эндпоинт `POST /summarize-news`
-(см. `News_Agent_Service.md`) — принимает список статей напрямую (в том
-числе в «сыром» формате ответа NewsAPI/TheNewsAPI/Tavily/Google-Bing search,
-которые нормализуются перед вызовом OpenCode) и возвращает готовый текстовый
-дайджест по топ-событиям без сохранения в БД.
+Отдельный эндпоинт `POST /summarize-news` — принимает статьи напрямую (в т.ч.
+«сырой» формат NewsAPI/TheNewsAPI/Tavily/Google-Bing) и возвращает готовую
+сводку без сохранения в БД.
 
 ---
 
 ## 6. Персонализация ленты
 
-### 6.1. Interest Score — неявный сигнал по одной Story
+### 6.1. Пользовательское поведение → Interest Score
 
-`app/personalization.py::compute_interest_score(action: UserAction)`:
+**Откуда берётся сигнал.** Клиент отправляет вовлечённость через
+`GET/POST /stories/{id}/actions` — таблица `user_actions`, одна строка на
+пару `(user_id, story_id)`, а не событийный лог отдельных действий.
+`POST` — **частичное** обновление (`UserActionUpdateRequest`, все поля
+опциональны): присылаются только изменившиеся поля, а не весь объект
+целиком. Реальные поля запроса: `opened`, `readTimeSeconds`, `scrollDepth`
+(0..1), `liked`, `disliked`, `bookmarked`, `shared`, `openedSource`.
+Комментарий в схеме прямо описывает типичный паттерн клиента: `readTimeSeconds`
+и `scrollDepth` обычно отправляются **вместе**, одним вызовом, на unmount
+страницы истории (пользователь ушёл со страницы — в этот момент и шлём,
+сколько он провёл времени и как далеко проскроллил).
 
-взвешенная **сумма независимых сигналов** одного `UserAction`
-(пользователь может одновременно лайкнуть, добавить в закладки и дочитать
-один и тот же материал — сигналы не исключают друг друга):
+**Семантика на уровне репозитория** (`UserActionRepository`,
+`app/storage/repositories/user_action_repository.py`) — каждый `record_*`/
+`set_*`-метод трогает только свои поля, не перезаписывая остальную
+вовлечённость целиком:
 
-| Сигнал | Условие | Вес (settings) |
-|---|---|---|
-| лайк | `liked` | `INTEREST_SCORE_LIKE = 5` |
-| дизлайк | `disliked` | `INTEREST_SCORE_DISLIKE = -5` |
-| закладка | `bookmarked` | `INTEREST_SCORE_BOOKMARK = 3` |
-| дочитал | `opened` и `scroll_depth ≥ INTEREST_SCORE_COMPLETION_SCROLL_DEPTH (0.85)` | `INTEREST_SCORE_COMPLETED_READ = 2` |
-| сразу закрыл | прогресс отправлен, `read_time ≤ 3с` и `scroll_depth ≤ 0.15` | `INTEREST_SCORE_QUICK_CLOSE = -2` |
+- `record_open` — просто `opened = True`.
+- `record_progress(read_time_seconds, scroll_depth)` — **берёт максимум** с
+  уже сохранённым значением, не последнее присланное: несколько отдельных
+  заходов в одну и ту же историю копят степень вовлечённости, а не
+  перезаписываются более коротким повторным заходом. `scroll_depth`
+  дополнительно клэмпится к `1.0` на случай, если фронтенд пришлёт больше
+  (округление/баг измерения на клиенте). Заодно неявно выставляет
+  `opened = True` и `progress_reported = True` — второе отдельно от
+  `opened`, чтобы отличить «прогресс ещё не присылали» от «подтверждённо
+  почти не читал» (это и есть флаг, который использует сигнал «сразу
+  закрыл» в §6.2 — без него нулевой `read_time_seconds`/`scroll_depth` по
+  умолчанию неотличим от того, что пользователь их просто не прислал).
+- `set_liked`/`set_disliked` — **взаимоисключающие**: `liked=True`
+  форсирует `disliked=False` и наоборот, на уровне репозитория, а не только
+  подразумевается на фронтенде — нельзя оказаться одновременно и лайкнувшим,
+  и дизлайкнувшим одну историю, даже если два запроса пришли в неудачном
+  порядке.
+- `set_bookmarked`/`set_shared`/`set_opened_source` — независимые флаги,
+  ничего не форсируют.
 
-Затем, если `INTEREST_SCORE_DECAY_ENABLED`, сумма домножается на
-экспоненциальное затухание по времени последнего действия
-(`updated_at`, half-life = `INTEREST_SCORE_DECAY_HALF_LIFE_HOURS = 168` ч,
-т.е. неделя) — вовлечённость месячной давности не должна значить столько же,
-сколько вчерашняя.
+Каждый метод обновляет `updated_at` — именно от него считается затухание
+Interest Score во времени (§6.2).
+
+**Interest Score одного действия** (`app/personalization.py::compute_interest_score`)
+— взвешенная сумма независимых сигналов: лайк (+5), дизлайк (-5), закладка
+(+3), дочитал при `scroll_depth ≥ 0.85` (+2), сразу закрыл при
+`progress_reported=True`, `read_time ≤ 3с` и `scroll_depth ≤ 0.15` (-2).
+Сигналы складываются, а не взаимоисключают друг друга (кроме
+liked/disliked) — можно одновременно лайкнуть, добавить в закладки и
+дочитать один и тот же материал. Затухание — экспоненциальное, half-life
+168ч (неделя), поверх уже сохранённой суммы, не переписывая сам
+`UserAction`.
+
+**Два разных агрегата поверх одних и тех же `user_actions` — их легко
+перепутать:**
+
+- **`get_topic_affinity(user_id)`** — только **для текущего пользователя**,
+  входит прямиком в формулу персонализации (`interest` в §6.2). Для каждой
+  `canonical_topic_id`, с которой пользователь взаимодействовал,
+  усредняет `compute_interest_score` по всем его `UserAction` на Story,
+  отмеченные этой темой (Story обычно размечена несколькими темами сразу —
+  действие пользователя учитывается в среднем каждой из них). Не
+  нормализовано на этом уровне — сырое среднее сырых очков, нормализация в
+  `[-1, 1]` происходит уже внутри `compute_personalized_score`.
+- **`get_popularity_stats(story_ids)`** — агрегат **по всем пользователям**
+  сразу (не только текущему): сколько раз открывали и суммарный Interest
+  Score. Идёт в ответ `/stories` отдельным полем `popularity`, **не**
+  влияет на `personalizedScore` — это про то, «насколько история вообще
+  зашла аудитории», а не про персональные предпочтения конкретного
+  пользователя. Явно отделено и от `importanceScore` в докстринге
+  репозитория: `importanceScore` — про редакционное покрытие источниками
+  (§6.2), `popularity` — про реальное поведение читателей.
 
 ### 6.2. Итоговая формула ранжирования — compute_personalized_score
 
-Используется для сортировки `GET /stories`. Комбинирует **четыре независимых
-сигнала**, каждый со своим весом (`PERSONALIZATION_WEIGHT_*`, сумма весов не
-обязана равняться 1 — это относительная важность компонент, не проценты):
-
 ```
-score = W_explicit  * explicit
-      + W_interest  * interest
-      + W_freshness * freshness
-      + W_relevance * trust_score
+score = W_explicit·explicit + W_interest·interest + W_freshness·freshness + W_relevance·trust_score
 ```
 
-**explicit** — явное предпочтение пользователя к топику, приведшему к этой
-Story. Не бинарный сигнал, а один из двух осознанных уровней:
+- **explicit** — `UserTrigger` даёт полный вес `1.0`; простая подписка
+  (`UserTopic`) без триггера — `PERSONALIZATION_EXPLICIT_SUBSCRIBED_SCORE`
+  (0.6); при обоих сразу — максимум, не сумма.
+- **interest** — максимум Interest Score по `canonical_topics` этой Story,
+  нормализован в `[-1, 1]`.
+- **freshness** — `0.5 ** (age_hours / PERSONALIZATION_FRESHNESS_HALF_LIFE_HOURS)`,
+  half-life 18ч.
+- **relevance** — `story_trust_score`, уже в `[0, 1]`.
 
-- `UserTrigger` («следить за темой») — самый сильный сигнал, полный вес `1.0`;
-- простая подписка на топик в ленте (`UserTopic`) без триггера — слабее:
-  `PERSONALIZATION_EXPLICIT_SUBSCRIBED_SCORE` (< 1.0).
+**Как считается `trust_score` (`app/pipeline.py::story_trust_score`)** — этот
+кусок раньше был описан только как «достоверность по числу и согласованности
+источников», без механики. На деле это доля статей Story, подтверждённых
+**не** общим веб-поиском: `source_type not in GENERIC_SEARCH_SOURCE_TYPES`
+(SearchApi/Tavily/Serper/Brave/You.com — те же пять типов, что и в
+relevance-фильтре §5.1.1, но здесь работают на **другом** этапе — не отсев,
+а понижение веса уже принятой статьи). `1.0` — все статьи от независимых
+редакционных источников/фидов, `0.0` — только generic-поиск. Статьи с
+`source_type=None` (сохранены до появления этой колонки) исключаются из
+расчёта, а не трактуются как «плохой» источник — иначе старые Story получили
+бы заниженную достоверность без вины источника; если известных
+`source_type` вообще нет — нейтральные `0.5`, не занижаем и не завышаем.
 
-Если у пользователя есть и подписка, и триггер на один топик — они **не
-складываются** (это один и тот же по сути сигнал, «мне интересна эта тема»),
-берётся максимум, то есть `1.0`.
-
-**interest** — среднее... точнее, **максимум** Interest Score пользователя
-по `canonical_topics` этой Story (не среднее — одной действительно интересной
-темы из нескольких у Story достаточно, чтобы поднять её в ленте; усреднение
-размыло бы сигнал не относящимися к делу темами). Нормализуется в `[-1, 1]`
-по правдоподобному максимуму (`лайк + дочитывание`), чтобы масштаб был
-сопоставим с остальными тремя сигналами (тоже примерно `[0, 1]`).
-
-**freshness** — экспоненциальное затухание по `published_at`:
-`0.5 ** (age_hours / PERSONALIZATION_FRESHNESS_HALF_LIFE_HOURS)`,
-half-life по умолчанию 18 часов; `age_hours` клэмпится к нулю (защита от
-рассинхрона часов/будущего `published_at`, чтобы freshness никогда не
-превышал `1.0`).
-
-**relevance** — достоверность Story (`story_trust_score`, уже в `[0, 1]`),
-считается по числу независимых источников и их согласованности.
-
-Финальная сортировка ленты — по `personalized_score` **как основному ключу**,
-`published_at` и `importance_score` — как разрыв ничьих
-(`docs/ai5-integration.md`: раньше сортировка была в первую очередь по дате,
-importance — вторичным сигналом; текущая версия делает `personalized_score`
-главным ключом).
+**`importance_score`** (`_update_article_importance`, отдельный сигнал —
+влияет на порядок внутри `/news`, а не на `/stories`) считается похоже, но
+не идентично: базовая формула из покрытия (число статей и число уникальных
+источников в Story), с потолком `1.0`; если **все** известные `source_type`
+Story — «пониженные» (`GENERIC_SEARCH_SOURCE_TYPES`, плюс динамический
+`auto_demoted_source_types` из §5.1.1, если включена автоматика), итоговая
+важность урезается до `0.35`, независимо от покрытия; и наоборот — если
+хотя бы один домен статьи из Story входит в `SOURCE_DOMAIN_ALLOWLIST`,
+даётся прямой бонус `+0.15` (с тем же потолком `1.0`), **независимо от того,
+какой discovery-источник этот домен на самом деле нашёл** — то есть
+allowlist-домен, случайно найденный через generic-поиск, всё равно получает
+кредит доверия за сам факт, что это заведомо надёжный домен.
 
 ### 6.3. Trigger Engine — явные уведомления
 
-```text
-Story получила новый StoryUpdate
-        ↓
-Topic сюжета == topic, на который подписан UserTrigger?
-        ↓ да
-создаётся Notification (идемпотентно — не дублируется на повторный прогон)
-```
-
-Сопоставление — **прямое сравнение `topic_id`** (тот же id, что уже
-привязан к Story при discovery-прогоне под этим топиком), без
-дополнительного NLP/keyword-сопоставления по заголовкам. `Notification`
-хранит отдельно `read_at` (пользователь открыл список уведомлений) и
-`clicked_at` (реально перешёл к Story) — второе нужно, чтобы измерять,
-работает ли Trigger Engine по существу, а не просто генерирует шум.
+Story получила новый `StoryUpdate` → `topic_id` совпадает с `UserTrigger`?
+→ создаётся `Notification` (идемпотентно). `read_at`/`clicked_at` раздельно.
 
 ### 6.4. Digest Generator
 
-PoC-версия внутри слоя персонализации (в проде — вынести в отдельный
-сервис). **Без единого вызова LLM**: берёт топ Story по `importance_score`
-среди русскоязычных статей за окно времени (тот же сигнал, что уже
-используется в карточке `/stories`), опционально фильтруя по slug
-`canonical_topics`, и сохраняет в `Digest.story_ids`. Типы: утренний,
-вечерний, дневной/недельный по теме (`DIGEST_MORNING_HOUR`,
-`DIGEST_EVENING_HOUR`, соответствующие `*_LOOKBACK_HOURS`). Контент — не
-замороженный текст, а список id: `DigestRepository.stories_for_digest`
-достаёт актуальные Story на момент запроса клиентом.
+Без LLM: топ Story по `importance_score` среди русскоязычных статей за окно
+(`StoryRepository.list_top_recent`, до `DIGEST_STORY_LIMIT` = 10 штук),
+`Digest.story_ids` хранит порядок id, не замороженный текст —
+`DigestRepository.stories_for_digest` на отдаче клиенту достаёт актуальные
+Story с их уже готовым summary из `StoryUpdate`, а не то, что было на
+момент генерации.
+
+Типов дайджеста — **пять**, не два, каждый со своим окном и (опционально)
+привязкой к `canonical_topic` (`app/digest_generator.py::DIGEST_CONFIGS`):
+
+| `digest_type` | Заголовок | `canonical_topic` фильтр | Окно (`lookback_hours`) |
+|---|---|---|---|
+| `morning` | Утренний дайджест | нет (вся лента) | `DIGEST_MORNING_LOOKBACK_HOURS` (12ч) |
+| `evening` | Вечерний дайджест | нет | `DIGEST_EVENING_LOOKBACK_HOURS` (12ч) |
+| `ai_weekly` | AI за неделю | `ai` | `DIGEST_WEEKLY_TOPIC_LOOKBACK_HOURS` (168ч) |
+| `politics_daily` | Политика сегодня | `politics` | `DIGEST_DAILY_TOPIC_LOOKBACK_HOURS` (24ч) |
+| `economy_daily` | Экономика за сутки | `economy` | `DIGEST_DAILY_TOPIC_LOOKBACK_HOURS` (24ч) |
+
+Если для типа за окно не нашлось ни одной подходящей Story — дайджест **не
+сохраняется** вообще (`generate_digest` возвращает `None`): пустой дайджест
+никого не интересует и не должен затирать предыдущий валидный
+(`GET /digests/{type}/latest` в этом случае продолжит отдавать последний
+реально собранный). `lookback_hours` для каждого типа читается из
+`settings` лениво, через `lambda`, а не один раз при импорте модуля — чтобы
+тесты и окружение могли переопределить настройку без перезагрузки модуля.
+
+`generate_all_scheduled_digests(digest_types)` прогоняет `generate_digest`
+по списку типов разом — единая точка входа для cron-джобы планировщика
+(§8.1) — и возвращает `{digest_type: число_попавших_story}` для логирования.
 
 ---
 
@@ -471,116 +586,112 @@ PoC-версия внутри слоя персонализации (в прод
 
 ## 8. Фоновые задачи и очередь
 
-API **никогда** не выполняет discovery/ML внутри HTTP-процесса — это
-осознанное архитектурное ограничение: тяжёлые операции (сетевые запросы к
-десятку источников, скачивание страниц, embeddings, кластеризация,
-subprocess-вызовы OpenCode) заняли бы секунды-минуты, что недопустимо для
-синхронного HTTP-ответа.
+`POST /topics/{id}/run` → Celery worker, Redis-lock `TOPIC_JOB_LOCK_SECONDS`
+(1800с). `acks_late`, `worker_prefetch_multiplier=1`. Для
+`POST /discovery/search` — отдельный механизм, см. §5.1.2.
 
-```text
-POST /topics/{id}/run → 202 { taskId, status: "queued" }
-                        ↓
-                  Redis lock (TOPIC_JOB_LOCK_SECONDS = 1800) — не даёт
-                  запустить сбор по одному и тому же топику дважды
-                  одновременно
-                        ↓
-                  Celery task в контейнере worker
-                        ↓
-GET /jobs/{taskId} → pending | started | success | failure (+ фаза/процент)
-```
+### 8.1. APScheduler — периодический автозапуск (опционально)
 
-Celery worker подтверждает задачу **после** выполнения (`acks_late`) — если
-процесс упадёт посреди тяжёлой задачи, она не потеряется, а будет повторно
-взята другим воркером; `worker_prefetch_multiplier=1` — воркер обрабатывает
-по одной тяжёлой задаче за раз, не забирая из очереди задачи впрок (иначе
-одна ML-задача блокировала бы прогресс остальных, уже находящихся у него в
-буфере). Периодического планировщика по умолчанию нет
-(`ENABLE_SCHEDULER=false`) — весь сбор запускается вручную пользователем/
-оператором; опциональный `AsyncIOScheduler` (`app/scheduler.py`) сохранён из
-более раннего решения (`AI-5`) и включается явно.
+Предыдущая версия документа упоминала это одной строкой («опциональный
+`AsyncIOScheduler`, сохранён из более раннего решения, включается явно») —
+на деле это полноценный, готовый к использованию планировщик
+(`app/scheduler.py`), просто **выключенный по умолчанию**
+(`ENABLE_SCHEDULER = False`). Когда включён — заводит в приложении **три**
+периодических задачи:
+
+| Job ID | Триггер | Что делает |
+|---|---|---|
+| `run_all_active_topics` | `interval`, каждые `DISCOVERY_SCHEDULE_HOURS` (6ч) | `run_all_active_topics()` — прогоняет `run_discovery_cycle` по **всем** активным (`only_active=True`) темам в базе подряд, `limit_per_topic=50` |
+| `generate_morning_digests` | `cron`, час `DIGEST_MORNING_HOUR` (8:00), только если `DIGEST_GENERATION_ENABLED` | `generate_all_scheduled_digests(["morning", "politics_daily", "economy_daily", "ai_weekly"])` — четыре дайджеста одним утренним прогоном |
+| `generate_evening_digest` | `cron`, час `DIGEST_EVENING_HOUR` (20:00), только если `DIGEST_GENERATION_ENABLED` | `generate_all_scheduled_digests(["evening"])` |
+
+Технические детали реализации:
+
+- **`AsyncIOScheduler`, не `BackgroundScheduler`** — намеренный выбор,
+  объяснённый прямо в докстринге модуля: FastAPI/uvicorn уже крутит
+  собственный event loop, и `AsyncIOScheduler` планирует корутины прямо в
+  нём, без отдельных потоков — `run_all_active_topics`/
+  `generate_all_scheduled_digests` можно передавать как есть, без обёрток
+  `asyncio.run()` (для синхронной `generate_all_scheduled_digests`
+  используется `asyncio.to_thread`, чтобы не блокировать event loop
+  синхронными вызовами БД внутри).
+- **`max_instances=1, coalesce=True`** на каждой задаче — если предыдущий
+  прогон ещё не закончился (например, `run_all_active_topics` растянулся
+  на несколько часов из-за большого числа тем) к моменту следующего тика,
+  новый запуск не встаёт в очередь параллельно, а пропускается/схлопывается
+  с уже идущим — не плодит параллельные, конкурирующие за Redis-lock
+  прогоны одной и той же темы.
+- **Жизненный цикл — через FastAPI `lifespan`**: `start_scheduler()`
+  вызывается при старте приложения, `stop_scheduler()` (`shutdown(wait=False)`)
+  — при остановке (`app/api/main.py::lifespan`). `start_scheduler()`
+  безопасен к повторному вызову (`if scheduler.running: return`).
+
+**Соотношение с Celery.** Планировщик не выполняет тяжёлую работу сам —
+`run_all_active_topics()` вызывает тот же `run_discovery_cycle`, что и
+ручной запуск через API, но **внутри процесса API** (через event loop
+`AsyncIOScheduler`), а не через Celery worker. Это осознанный компромисс
+PoC-уровня: для продакшена с несколькими репликами API это означало бы, что
+задачу заведёт **каждая** реплика одновременно (никакой координации между
+инстансами `AsyncIOScheduler` нет) — поэтому в текущей конфигурации
+планировщик остаётся выключенным (`ENABLE_SCHEDULER=false`), а периодичность
+обеспечивается вручную (оператором) или внешним cron/Celery Beat при
+единственной реплике API.
+
+**Замечание к точности документации.** В `app/pipeline.py::run_all_active_topics`
+докстринг гласит: «Встроенного расписания у проекта нет; функция вызывается
+только вручную» — это **устарело** относительно `app/scheduler.py`: при
+`ENABLE_SCHEDULER=true` эта же функция вызывается автоматически по
+интервалу. Не баг (планировщик по умолчанию выключен, поведение по
+умолчанию докстрингу не противоречит), но стоит поправить комментарий при
+следующей правке — сейчас код и комментарий описывают разные вещи в
+зависимости от одного флага.
 
 ---
 
 ## 9. API — сводная таблица эндпоинтов
 
-Все эндпоинты, кроме `/health*`, требуют внутренний `X-API-Key`;
-пользовательские данные дополнительно требуют `Authorization: Bearer <JWT>`.
-
 | Метод | Путь | Назначение |
 |---|---|---|
-| POST | `/auth/register` | регистрация |
-| POST | `/auth/login` | вход, access + refresh |
-| POST | `/auth/refresh` | ротация сессии |
-| POST | `/auth/logout` / `/auth/logout-all` | выход из одной/всех сессий |
-| GET | `/auth/me` | текущий пользователь |
-| PUT | `/auth/password` | смена пароля |
-| GET/POST | `/topics` | список / создание тем |
-| DELETE | `/topics/{id}` | удалить свою тему |
+| POST | `/auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout[-all]` | сессии |
+| GET/PUT | `/auth/me`, `/auth/password` | профиль |
+| GET/POST/DELETE | `/topics`, `/topics/{id}` | темы |
 | POST/DELETE | `/topics/{id}/subscribe` | подписка на топик в ленте |
-| POST | `/topics/{id}/run` | ручной запуск сбора (202 + taskId) |
+| POST | `/topics/{id}/run` | ручной запуск сбора (Celery, 202 + taskId) |
 | GET | `/topics/{id}/sources` | источники, привязанные к теме |
 | GET | `/jobs/{taskId}` | статус Celery-задачи |
-| POST | `/discovery/search` | разовый поиск без привязки к теме (202 + taskId) |
-| GET | `/discovery/search/{taskId}` | статус разового поиска |
-| GET | `/news` | лента статей, фильтры (`topic`, `q`, `source`, `dateFrom/To`, `sort`), пагинация |
-| GET | `/news/{id}` | одна статья |
-| POST/DELETE | `/news/{id}/read` | статус прочтения статьи |
-| GET | `/articles`, `/articles/{id}` | «сырой» доступ к русскоязычным статьям |
-| GET | `/stories` | персонализированная лента сюжетов (см. §6.2) |
-| GET | `/stories/{id}` | сюжет целиком: AI-summary + все статьи |
-| POST | `/stories/{id}/read` | пометить последнее обновление сюжета прочитанным (каскадно закрывает и более ранние) |
-| GET/POST | `/stories/{id}/actions` | текущий `UserAction` / частичное обновление вовлечённости (Interest Score) |
+| POST/GET | `/discovery/search[/{taskId}]` | разовый поиск (BackgroundTasks + Redis TaskStore, 202 + taskId) |
+| GET | `/news[/{id}]`, POST/DELETE `/news/{id}/read` | лента статей, фильтры, статус прочтения |
+| GET | `/articles[/{id}]` | «сырой» доступ к русскоязычным статьям |
+| GET | `/stories[/{id}]`, POST `/stories/{id}/read` | персонализированная лента событий |
+| GET/POST | `/stories/{id}/actions` | вовлечённость (Interest Score) |
 | GET | `/search` | семантический поиск через Qdrant |
-| POST | `/triggers`, GET `/triggers`, DELETE `/triggers/{id}` | «следить за темой» |
-| GET | `/notifications` | список уведомлений |
-| POST | `/notifications/{id}/read` / `/click` | отметки взаимодействия |
-| GET | `/notifications/stats` | агрегированная статистика вовлечённости в уведомления |
-| GET | `/digests/{type}/latest` | последний собранный дайджест |
-| POST | `/summarize-news` | одноразовая AI-сводка по присланному списку статей (без сохранения) |
-| GET | `/health`, `/health/live` | проверка живости и зависимостей (Postgres/Redis/Qdrant) |
+| POST/GET/DELETE | `/triggers[/{id}]` | «следить за темой» |
+| GET | `/notifications`, POST `/notifications/{id}/read`/`/click` | уведомления |
+| GET | `/notifications/stats` | статистика вовлечённости Trigger Engine |
+| GET | `/digests/{type}/latest` | готовый дайджест |
+| POST | `/summarize-news` | одноразовая AI-сводка без сохранения |
+| GET | `/health`, `/health/live` | живость и зависимости |
 
-В development доступен Swagger (`/docs`); в production Swagger и ReDoc
-отключены намеренно (не раскрывать схему API наружу).
+В development доступен Swagger (`/docs`); в production отключён.
 
 ---
 
 ## 10. Тестирование и качество кода
 
-- `pytest` — на момент последнего прогона 182 пройденных теста;
-  покрывают формулу персонализации (`test_personalization_formula.py`),
-  Interest Score (`test_personalization.py`), кластеризацию, story-linking,
-  discovery-клиенты (с замоканными HTTP-ответами), авторизацию,
-  source quality и др.
-- `ruff check` / `ruff format --check` — линтинг и единый стиль кода перед
-  коммитом.
-- `python -m compileall` — синтаксическая проверка всего дерева перед push.
-- Alembic-миграции проверяются `alembic upgrade head` на копии рабочей БД
-  перед выкаткой; изменённая уже применённая ревизия не переписывается —
-  только новая ревизия поверх.
-
+- `pytest` — **191** тест-функция в 29 файлах на момент написания (было 182
+  на предыдущей ревизии документа); новые файлы с момента прошлой версии —
+  `test_article_enrichment.py` (батч NER/KeyBERT), `test_personalization_api.py`
+  (эндпоинты триггеров/уведомлений/статистики), обновлены
+  `test_pipeline.py` (батч-репеир embeddings), `test_story_update_persist.py`
+  (batched `get_linked_article_ids`/`add_articles_to_story`).
+- `ruff check` / `ruff format --check`, `python -m compileall`.
+- Alembic: `alembic upgrade head` проверяется на копии БД перед выкаткой.
 
 ## 11. Инфраструктура и деплой
 
-`docker-compose.yml` поднимает весь стенд одной командой:
-
-| Сервис | Роль | Порт наружу |
-|---|---|---|
-| `frontend` | Vue 3 SPA + Nginx reverse proxy, добавляет `X-API-Key` | `8080` |
-| `api` | FastAPI, короткие HTTP-запросы | `8000` |
-| `worker` | Celery, тяжёлые discovery/ML-задачи | нет (внутренний) |
-| `postgres` | основная БД | нет (внутренняя сеть) |
-| `redis` | broker, lock, кэш | нет |
-| `qdrant` | векторный индекс | нет |
-| `miniflux` | опциональный RSS-агрегатор как ещё один discovery-источник | нет |
-
-API и worker используют **один и тот же образ**, но разные команды запуска.
-PostgreSQL/Redis/Qdrant видны только во внутренней Docker-сети — наружу
-выставлены исключительно `frontend` и `api`.
-
-Перед стартом API **сам применяет** Alembic-миграции; если миграция падает,
-API не поднимается вовсе — это защищает от работы поверх несовместимой
-схемы БД. Резервное копирование — `pg_dump -Fc`, автоматизировано
-`scripts/backup.sh` (ежедневный cron, retention по умолчанию 14 дней,
-контроль целостности через `pg_restore --list` и SHA-256 checksum).
+`docker-compose.yml`: `frontend` (8080), `api` (8000), `worker`,
+`postgres`, `redis`, `qdrant`, опционально `miniflux`. API и worker — один
+образ, разные команды запуска. Alembic-миграции применяются перед стартом
+API. Бэкап — `pg_dump -Fc` через `scripts/backup.sh`.
 
 ---
