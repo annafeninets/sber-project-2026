@@ -8,9 +8,6 @@ Create Date: 2026-07-20 17:12:49.189697
 
 from collections.abc import Sequence
 
-import sqlalchemy as sa
-from alembic import op
-
 # revision identifiers, used by Alembic.
 revision: str = "35d2f2c69203"
 down_revision: str | None = "4bb9bf969f0d"
@@ -19,10 +16,14 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Добавляем колонку password_hash
-    op.add_column("users", sa.Column("password_hash", sa.String(), nullable=False, server_default=""))
+    # `password_hash` is already created by c31f6a2b9d10. This revision was
+    # generated on a parallel branch and used to add the same column again,
+    # which made upgrades from the production editorial revision fail with
+    # DuplicateColumn. Keep the revision as a no-op so existing Alembic chains
+    # remain valid.
+    pass
 
 
 def downgrade() -> None:
-    # Удаляем колонку при откате
-    op.drop_column("users", "password_hash")
+    # The column belongs to c31f6a2b9d10, not to this compatibility revision.
+    pass

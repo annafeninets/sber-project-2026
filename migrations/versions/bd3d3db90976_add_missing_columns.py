@@ -19,30 +19,12 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
-    # Добавляем колонки в articles
+    # importance_score/summary_generated_by and stories.topic_id/centroid are
+    # already created by e72a9f4c1b30 and c31f6a2b9d10. Only source_type is
+    # genuinely new on this branch. Repeating the other DDL broke upgrades
+    # from the production editorial schema with DuplicateColumn.
     op.add_column("articles", sa.Column("source_type", sa.String(length=20), nullable=True))
-    op.add_column("articles", sa.Column("importance_score", sa.Float(), server_default="0.0", nullable=False))
-    op.add_column(
-        "articles", sa.Column("summary_generated_by", sa.String(length=20), server_default="extractive", nullable=False)
-    )
-
-    # Добавляем колонки в stories
-    op.add_column("stories", sa.Column("topic_id", sa.Integer(), nullable=True))
-    op.add_column("stories", sa.Column("centroid", sa.JSON(), nullable=True))
-
-    # Добавляем внешний ключ для stories.topic_id
-    op.create_foreign_key("fk_stories_topic_id", "stories", "topics", ["topic_id"], ["id"], ondelete="SET NULL")
 
 
 def downgrade() -> None:
-    # Удаляем внешний ключ
-    op.drop_constraint("fk_stories_topic_id", "stories", type_="foreignkey")
-
-    # Удаляем колонки из stories
-    op.drop_column("stories", "centroid")
-    op.drop_column("stories", "topic_id")
-
-    # Удаляем колонки из articles
-    op.drop_column("articles", "summary_generated_by")
-    op.drop_column("articles", "importance_score")
     op.drop_column("articles", "source_type")
