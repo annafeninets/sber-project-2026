@@ -17,6 +17,7 @@ __pycache__
 
 # Logs & Data
 logs
+backups
 postgres_data
 *.log
 *.db
