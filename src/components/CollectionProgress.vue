@@ -13,6 +13,7 @@ const phaseLabels = {
   discovering: 'Поиск источников',
   extracting: 'Загрузка статей',
   translating: 'Перевод на русский',
+  processing_ai: 'Перевод и краткие содержания',
   summarizing_articles: 'Краткие содержания',
   saving: 'Сохранение',
   matching: 'Проверка темы',

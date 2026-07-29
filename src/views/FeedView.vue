@@ -53,25 +53,30 @@ async function waitForNews({ startCollection = false } = {}) {
       const collection = await topics.collect(topicId.value)
       taskId = collection.taskId
     }
-    for (let attempt = 0; attempt < 120 && !pollingCancelled; attempt += 1) {
-      if (attempt > 0) await delay(3000)
+    let completed = false
+    for (let attempt = 0; attempt < 180 && !pollingCancelled; attempt += 1) {
+      if (attempt > 0) await delay(attempt < 20 ? 1000 : 2000)
       if (pollingCancelled) break
       if (taskId) {
         const job = await topics.collectionStatus(taskId)
-        if (attempt > 0 && attempt % 2 === 0) {
-          try { await news.refreshFeed(topicId.value, apiFilters()) } catch (_) {}
+        if (attempt > 0) {
+          try { await news.syncLatest(topicId.value, apiFilters()) } catch (_) {}
         }
         if (job.status === 'failure') throw new Error(job.error || 'Collection failed')
         if (job.status === 'success') {
           await applyFilters()
           sources.value = await topics.sources(topicId.value)
           message.success(`Лента обновлена: найдено ${job.result?.matched_articles || 0} публикаций`)
+          completed = true
           break
         }
       }
     }
+    if (!completed && !pollingCancelled) {
+      throw new Error('Сбор продолжается дольше ожидаемого. Можно вернуться в ленту позже — уже найденные новости сохраняются.')
+    }
   } catch (e) {
-    message.error('Не удалось запустить сбор новостей')
+    message.error(e?.message || 'Не удалось запустить сбор новостей')
   } finally {
     waitingForNews.value = false
   }
@@ -151,7 +156,7 @@ onBeforeUnmount(() => {
 
       <NEmpty
         v-if="!feed.error && feed.items.length === 0"
-        :description="waitingForNews ? 'Собираем, переводим и суммаризируем новости…' : 'Ничего не найдено. Измените фильтры или запустите ручное обновление.'"
+        :description="waitingForNews ? 'Новые публикации появятся здесь сразу после обработки каждого пакета…' : 'Ничего не найдено. Измените фильтры или запустите ручное обновление.'"
       >
         <template #extra>
           <NSpin v-if="waitingForNews" size="small" />

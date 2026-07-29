@@ -58,6 +58,28 @@ export const useNewsStore = defineStore('news', {
       await this.loadFeed(topicId, 1)
       return this.feedsByTopic[topicId]
     },
+    async syncLatest(topicId, filters) {
+      const feed = this.ensureFeed(topicId)
+      if (feed.loading) return feed
+      if (filters) this.filtersByTopic[topicId] = { ...filters }
+      const res = await newsApi.list({
+        topic: topicId,
+        page: 1,
+        pageSize: feed.pageSize,
+        ...(this.filtersByTopic[topicId] || {}),
+      })
+      const latestIds = new Set(res.items.map((item) => item.id))
+      // The API already sorts page one by freshness/importance. Put that
+      // page first and retain older pages without duplicating cards.
+      feed.items = [
+        ...res.items,
+        ...feed.items.filter((item) => !latestIds.has(item.id)),
+      ]
+      feed.page = Math.max(feed.page, res.page)
+      feed.hasMore = Boolean(res.hasMore)
+      feed.error = false
+      return feed
+    },
     async loadNews(newsId) {
       this.currentLoading = true
       try {
