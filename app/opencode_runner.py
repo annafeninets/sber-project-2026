@@ -184,8 +184,12 @@ def _run_opencode_go(temp_dir: Path, prompt: str) -> subprocess.CompletedProcess
         if path.is_file():
             context_parts.append(f"\n--- {filename} ---\n{path.read_text(encoding='utf-8')}")
 
-    is_structured_batch = (temp_dir / "translation_input.json").is_file() or (temp_dir / "summary_input.json").is_file()
-    max_tokens = 6000 if is_structured_batch else 12000
+    is_translation_batch = (temp_dir / "translation_input.json").is_file()
+    is_summary_batch = (temp_dir / "summary_input.json").is_file()
+    # Article batches have a strict compact JSON contract. A smaller output
+    # ceiling prevents the model from spending minutes on overlong prose,
+    # while still covering two translated excerpts plus their summaries.
+    max_tokens = 4000 if is_translation_batch else (3000 if is_summary_batch else 12000)
     body = json.dumps(
         {
             "model": model,

@@ -55,6 +55,7 @@ async def run_discovery_cycle(
     max_stories_to_summarize: int = 2,
     progress_callback: Callable[[str, int, str], None] | None = None,
     defer_semantic_processing: bool = False,
+    ai_batch_callback: Callable[[list[dict]], None] | None = None,
 ) -> dict[str, Any]:
     """
     Один полный проход пайплайна. topic_id, если передан, привязывает найденные статьи к топику.
@@ -81,6 +82,15 @@ async def run_discovery_cycle(
             TopicRepository(db).link_article(topic_id, article_id)
 
     process_kwargs: dict[str, Any] = {}
+    queued_ai_articles = 0
+
+    def queue_ai_batch(batch: list[dict]) -> None:
+        nonlocal queued_ai_articles
+        if ai_batch_callback is None:
+            return
+        ai_batch_callback(batch)
+        queued_ai_articles += len(batch)
+
     if progress_callback:
         process_kwargs["progress_callback"] = progress_callback
     if topic_id is not None:
@@ -90,6 +100,8 @@ async def run_discovery_cycle(
         # take minutes. The user-facing task publishes translated/summarized
         # articles first; semantic indexing continues in a second Celery job.
         process_kwargs["enrich_articles"] = False
+    if ai_batch_callback:
+        process_kwargs["ai_batch_callback"] = queue_ai_batch
     processed = await process_articles(raw_articles, **process_kwargs)
 
     matched_article_ids: set[int] = {article["id"] for article in processed if article.get("id")}
@@ -122,6 +134,7 @@ async def run_discovery_cycle(
             "ai_summaries": sum(1 for article in processed if article.get("summary_generated_by") == "ai"),
             "saved_story_ids": [],
             "article_ids": [article["id"] for article in processed if article.get("id")],
+            "pending_ai_articles": queued_ai_articles,
             "semantic_processing": "queued",
             "sample_titles": [a.get("title") for a in processed[:5]],
         }
@@ -672,6 +685,7 @@ async def run_topic(
     limit: int = 80,
     progress_callback: Callable[[str, int, str], None] | None = None,
     defer_semantic_processing: bool = False,
+    ai_batch_callback: Callable[[list[dict]], None] | None = None,
 ) -> dict[str, Any]:
     """Прогон discovery по конкретному топику из базы (например, по кнопке 'обновить')."""
     with get_db() as db:
@@ -688,6 +702,7 @@ async def run_topic(
         summarize=True,
         progress_callback=progress_callback,
         defer_semantic_processing=defer_semantic_processing,
+        ai_batch_callback=ai_batch_callback,
     )
 
 

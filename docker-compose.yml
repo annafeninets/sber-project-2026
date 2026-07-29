@@ -235,6 +235,31 @@ services:
     stop_grace_period: 60s
     networks: [backend]
 
+  ai-worker:
+    <<: *app-base
+    command:
+      [
+        "celery",
+        "-A",
+        "app.worker.celery_app",
+        "worker",
+        "--loglevel=INFO",
+        "--concurrency=1",
+        "--queues=ai",
+      ]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    volumes:
+      - opencode_data:/home/app/.local/share/opencode
+    stop_grace_period: 60s
+    networks: [backend]
+
   semantic-worker:
     <<: *app-base
     command:

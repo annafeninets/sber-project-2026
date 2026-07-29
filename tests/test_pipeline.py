@@ -275,6 +275,7 @@ async def test_fast_collection_returns_before_semantic_indexing(monkeypatch) -> 
     async def fake_process_articles(articles, **kwargs):
         assert kwargs["enrich_articles"] is False
         kwargs["article_saved_callback"](20)
+        kwargs["ai_batch_callback"]([{"url": "https://example.com/new"}, {"url": "https://example.com/foreign"}])
         return [{"id": 20, "title": "Новая статья", "summary_generated_by": "ai"}]
 
     monkeypatch.setattr(pipeline, "DiscoveryService", FakeDiscovery)
@@ -292,10 +293,12 @@ async def test_fast_collection_returns_before_semantic_indexing(monkeypatch) -> 
         query="demo",
         topic_id=7,
         defer_semantic_processing=True,
+        ai_batch_callback=lambda batch: None,
     )
 
     assert result["article_ids"] == [20]
     assert result["semantic_processing"] == "queued"
+    assert result["pending_ai_articles"] == 2
     assert result["ai_summaries"] == 1
     assert (7, 20) in links
 

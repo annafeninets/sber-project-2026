@@ -22,6 +22,7 @@ from app.translation import TRANSLATION_BATCH_SIZE, TRANSLATION_CONCURRENCY, tra
 
 ProgressCallback = Callable[[str, int, str], None]
 ArticleSavedCallback = Callable[[int], None]
+AiBatchCallback = Callable[[list[dict]], None]
 
 
 async def process_articles(
@@ -29,6 +30,7 @@ async def process_articles(
     progress_callback: ProgressCallback | None = None,
     article_saved_callback: ArticleSavedCallback | None = None,
     enrich_articles: bool = True,
+    ai_batch_callback: AiBatchCallback | None = None,
 ) -> list[dict]:
     """Full ingestion pipeline with duplicate protection"""
     processed: list[dict] = []
@@ -86,6 +88,15 @@ async def process_articles(
         extracted_articles[offset : offset + TRANSLATION_BATCH_SIZE]
         for offset in range(0, len(extracted_articles), TRANSLATION_BATCH_SIZE)
     ]
+    if ai_batch_callback:
+        for batch in ai_batches:
+            ai_batch_callback(batch)
+        logger.info(
+            f"Published {len(russian_articles)} Russian article(s); queued "
+            f"{len(extracted_articles)} article(s) for unified AI processing"
+        )
+        return processed
+
     if ai_batches:
         _report(
             progress_callback,
@@ -370,6 +381,7 @@ def _update_ai_summaries(localized_articles: list[dict], processed: list[dict]) 
     if not localized_by_url:
         return
 
+    processed_by_url = {article.get("url"): article for article in processed}
     with get_db() as db:
         repo = ArticleRepository(db)
         updated_urls: set[str] = set()
@@ -379,14 +391,41 @@ def _update_ai_summaries(localized_articles: list[dict], processed: list[dict]) 
                 continue
             db_article.summary = localized.get("summary") or db_article.summary
             db_article.summary_generated_by = "ai"
+            localized["id"] = db_article.id
             updated_urls.add(url)
         repo.commit()
 
-    for article in processed:
-        localized = localized_by_url.get(article.get("url"))
-        if localized and article.get("url") in updated_urls:
+    for url in updated_urls:
+        localized = localized_by_url[url]
+        article = processed_by_url.get(url)
+        if article:
             article["summary"] = localized.get("summary")
             article["summary_generated_by"] = "ai"
+        else:
+            processed.append(localized)
+
+
+def persist_localized_articles(
+    localized_articles: list[dict],
+    article_saved_callback: ArticleSavedCallback | None = None,
+) -> list[dict]:
+    """Persist one completed background AI batch and return affected rows."""
+    processed: list[dict] = []
+    russian_updates = [article for article in localized_articles if article.get("original_language") == "ru"]
+    foreign_articles = [article for article in localized_articles if article.get("original_language") != "ru"]
+    if russian_updates:
+        _update_ai_summaries(russian_updates, processed)
+    if foreign_articles:
+        _save_articles(
+            foreign_articles,
+            processed,
+            None,
+            article_saved_callback,
+            progress_start=0,
+            progress_span=0,
+            enrich_articles=False,
+        )
+    return processed
 
 
 def _report(callback: ProgressCallback | None, phase: str, progress: int, message: str) -> None:
