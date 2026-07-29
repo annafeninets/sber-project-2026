@@ -7,6 +7,7 @@ test_article_enrichment.py: тестируется наша логика — п�
 меток, сортировка, устойчивость к падению модели, — а не сама BGE-M3).
 """
 
+from app.core.models import StoryTopic
 from app.processing import story_topics
 
 
@@ -94,3 +95,9 @@ def test_classify_story_topics_swallows_model_errors(monkeypatch) -> None:
     )
 
     assert result == []
+
+
+def test_story_topic_model_matches_similarity_column_used_by_repository() -> None:
+    link = StoryTopic(story_id=1, canonical_topic_id=2, similarity=0.73)
+
+    assert link.similarity == 0.73

@@ -286,6 +286,7 @@ class StoryTopic(Base):
     canonical_topic_id: Mapped[int] = mapped_column(
         ForeignKey("canonical_topics.id", ondelete="CASCADE"), primary_key=True
     )
+    similarity: Mapped[float] = mapped_column(Float, default=0.0)
 
 
 class UserTrigger(Base):
