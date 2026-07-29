@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import JSON, Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, DateTime, FetchedValue, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
@@ -38,7 +38,11 @@ class Article(Base):
     # но и не нужен: тесты не проверяют сам поиск, а с in-memory create_all
     # запросы FTS туда не идут вовсе.
     search_vector: Mapped[str | None] = mapped_column(
-        TSVECTOR().with_variant(Text(), "sqlite"), nullable=True, deferred=True
+        TSVECTOR().with_variant(Text(), "sqlite"),
+        nullable=True,
+        deferred=True,
+        server_default=FetchedValue(),
+        server_onupdate=FetchedValue(),
     )
 
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

@@ -18,7 +18,9 @@ Backend собирает новости из подключаемых источ
 - onboarding со стартовыми темами без скрытого запуска сбора;
 - подписки и серверный статус прочтения статей;
 - ручная постановка долгого сбора в Celery worker;
-- ранняя публикация русскоязычных статей до завершения AI-обогащения;
+- ранняя публикация русскоязычных статей до завершения AI-обработки;
+- один AI-запрос на пакет одновременно переводит и суммаризирует статьи;
+- отдельные Celery-очереди для быстрой публикации и тяжёлого смыслового индекса;
 - подробный прогресс поиска, перевода, AI-summary, индексации и группировки;
 - защита от одновременного повторного запуска одной темы;
 - RSS и подключаемые поисковые/news API за единым discovery-интерфейсом;
@@ -44,14 +46,9 @@ FastAPI ───────────────► PostgreSQL
    │                         пользователи, темы, подписки,
    │ Celery task             статьи, события, refresh/read state
    ▼
-Redis broker/cache ◄────► Celery worker
-                              │
-                              ▼
- DiscoverySource[] → download → extract → language/translation
-                              │
-                              ├──► PostgreSQL
-                              ├──► BGE-M3 → Qdrant
-                              └──► DBSCAN → Story
+Redis broker/cache
+   ├── collection → download → extract → translation+summary → PostgreSQL
+   └── semantic   → BGE-M3 → Qdrant → DBSCAN → Story
 ```
 
 Подробнее: [docs/architecture.md](docs/architecture.md).
@@ -62,7 +59,8 @@ Redis broker/cache ◄────► Celery worker
 |---|---|---|
 | `frontend` | Vue SPA и Nginx reverse proxy | `8080` |
 | `api` | FastAPI; короткие HTTP-запросы | `8000` |
-| `worker` | долгие discovery/ML-задачи | нет |
+| `worker` | быстрая очередь: поиск, извлечение, перевод+summary | нет |
+| `semantic-worker` | тяжёлая очередь: BGE-M3, Qdrant и сюжеты | нет |
 | `postgres` | основная БД | нет |
 | `redis` | Celery broker, locks и кэш | нет |
 | `qdrant` | векторный индекс | нет |
@@ -134,7 +132,7 @@ curl http://127.0.0.1:8080/backend-health
 
 ## Ручной сбор новостей
 
-Русскоязычные статьи сохраняются и становятся доступны в ленте сразу после извлечения. Перевод иностранных материалов, AI-саммари и итоги многосоставных сюжетов продолжаются в рамках фоновой задачи. Embeddings новых статей рассчитываются одной пачкой; AI-итоги создаются только для двух крупнейших сюжетов, содержащих минимум две публикации.
+Русскоязычные статьи сохраняются и становятся доступны в ленте сразу после извлечения. Один AI-запрос на пакет одновременно переводит иностранные материалы и создаёт краткие содержания всех статей. После публикации задача пользователя завершается, а embeddings, Qdrant и группировка сюжетов продолжаются в отдельной очереди `semantic`, не задерживая следующий сбор.
 
 ```text
 POST /topics/{id}/run → 202 { taskId, status: "queued" }
@@ -142,12 +140,14 @@ POST /topics/{id}/run → 202 { taskId, status: "queued" }
 GET /jobs/{taskId} → pending | started | success | failure
 ```
 
-API не выполняет ML/discovery внутри HTTP-процесса. Задача попадает в Redis и выполняется контейнером `worker`. Redis-lock не позволяет поставить один и тот же topic одновременно несколько раз.
+API не выполняет ML/discovery внутри HTTP-процесса. Задача попадает в Redis и выполняется контейнером `worker`. Redis-lock не позволяет поставить один и тот же topic одновременно несколько раз. Тяжёлый `semantic-worker` не влияет на готовность ленты и не блокирует новые задачи очереди `collection`.
+
+Подробное описание быстрого пути, прогресса и диагностики: [docs/fast-collection.md](docs/fast-collection.md).
 
 Логи:
 
 ```bash
-docker compose logs -f api worker
+docker compose logs -f api worker semantic-worker
 ```
 
 Повторный ручной запуск:

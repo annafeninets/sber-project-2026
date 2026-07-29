@@ -55,3 +55,26 @@ def test_translation_excerpt_ends_at_complete_sentence() -> None:
 
     assert len(excerpt) <= translation.MAX_TRANSLATION_CHARS
     assert excerpt.endswith(".")
+
+
+def test_unified_ai_processing_keeps_russian_body_and_adds_summary() -> None:
+    article = {
+        "title": "Исходный русский заголовок",
+        "text": "Исходный русский текст без перефразирования.",
+        "language": "ru",
+        "original_language": "ru",
+    }
+
+    result = translation._apply_translation(
+        article,
+        {
+            "title": "Заголовок, предложенный моделью",
+            "text": "Текст, предложенный моделью.",
+            "summary": "Краткое содержание русской статьи, подготовленное моделью в том же запросе.",
+        },
+    )
+
+    assert result["title"] == article["title"]
+    assert result["text"] == article["text"]
+    assert result["summary_generated_by"] == "ai"
+    assert result["summary"].startswith("Краткое содержание")

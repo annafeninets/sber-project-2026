@@ -20,6 +20,7 @@ from app.article_summarization import summarize_articles_in_russian
 from app.config.logging import logger
 from app.config.settings import settings
 from app.core.enums import GENERIC_SEARCH_SOURCE_TYPES
+from app.core.models import Article as ArticleModel
 from app.core.models import Story, StoryUpdate
 from app.core.schemas import StoryBase
 from app.discovery.clients.service import DiscoveryService
@@ -53,6 +54,7 @@ async def run_discovery_cycle(
     summarize: bool = True,
     max_stories_to_summarize: int = 2,
     progress_callback: Callable[[str, int, str], None] | None = None,
+    defer_semantic_processing: bool = False,
 ) -> dict[str, Any]:
     """
     Один полный проход пайплайна. topic_id, если передан, привязывает найденные статьи к топику.
@@ -83,6 +85,11 @@ async def run_discovery_cycle(
         process_kwargs["progress_callback"] = progress_callback
     if topic_id is not None:
         process_kwargs["article_saved_callback"] = link_saved_article
+    if defer_semantic_processing:
+        # KeyBERT and BGE-M3 are useful, but on a CPU-only server they can
+        # take minutes. The user-facing task publishes translated/summarized
+        # articles first; semantic indexing continues in a second Celery job.
+        process_kwargs["enrich_articles"] = False
     processed = await process_articles(raw_articles, **process_kwargs)
 
     matched_article_ids: set[int] = {article["id"] for article in processed if article.get("id")}
@@ -98,6 +105,26 @@ async def run_discovery_cycle(
                     matched_article_ids.add(existing.id)
             for article_id in matched_article_ids:
                 topic_repo.link_article(topic_id, article_id)
+
+    if defer_semantic_processing:
+        if topic_id:
+            with get_db() as db:
+                TopicRepository(db).mark_run(topic_id)
+        _report(progress_callback, "complete", 100, "Новые публикации уже в ленте")
+        return {
+            "query": query,
+            "topic_id": topic_id,
+            "discovered": len(raw_articles),
+            "new_articles": len(processed),
+            "matched_articles": len(matched_article_ids),
+            "indexed_articles": 0,
+            "stories": 0,
+            "ai_summaries": sum(1 for article in processed if article.get("summary_generated_by") == "ai"),
+            "saved_story_ids": [],
+            "article_ids": [article["id"] for article in processed if article.get("id")],
+            "semantic_processing": "queued",
+            "sample_titles": [a.get("title") for a in processed[:5]],
+        }
 
     ai_summaries = 0
     if topic_id:
@@ -644,6 +671,7 @@ async def run_topic(
     topic_id: int,
     limit: int = 80,
     progress_callback: Callable[[str, int, str], None] | None = None,
+    defer_semantic_processing: bool = False,
 ) -> dict[str, Any]:
     """Прогон discovery по конкретному топику из базы (например, по кнопке 'обновить')."""
     with get_db() as db:
@@ -659,7 +687,80 @@ async def run_topic(
         limit=limit,
         summarize=True,
         progress_callback=progress_callback,
+        defer_semantic_processing=defer_semantic_processing,
     )
+
+
+def postprocess_topic_articles(topic_id: int, article_ids: list[int], query: str | None = None) -> dict[str, Any]:
+    """Build semantic stories after articles are already visible to users.
+
+    This work is deliberately isolated from the collection job. A slow CPU
+    embedding model or unavailable Qdrant can no longer turn a successful
+    news download/translation into a red user-facing task.
+    """
+    unique_ids = list(dict.fromkeys(article_id for article_id in article_ids if article_id))
+    if not unique_ids:
+        return {"topic_id": topic_id, "indexed_articles": 0, "stories": 0, "saved_story_ids": []}
+
+    with get_db() as db:
+        rows = [db.get(ArticleModel, article_id) for article_id in unique_ids]
+        articles = [
+            {
+                "id": article.id,
+                "url": article.url,
+                "title": article.title,
+                "text": article.content or article.summary or article.title,
+                "summary": article.summary,
+                "source": article.source,
+                "source_type": article.source_type,
+                "language": article.language,
+                "original_language": article.original_language,
+                "published_date": article.published_date,
+            }
+            for article in rows
+            if article is not None
+        ]
+
+    indexed_articles = _index_articles(articles)
+    stories = story_builder.build_stories(indexed_articles) if indexed_articles else []
+    saved_story_ids = _persist_stories(stories, topic_id=topic_id, topic_label=query)
+    _update_article_importance(saved_story_ids)
+    _fill_story_summaries_from_articles(saved_story_ids)
+    _tag_story_topics(saved_story_ids)
+    if settings.TRIGGER_ENGINE_ENABLED:
+        check_triggers_for_stories(saved_story_ids)
+    _check_source_quality()
+    return {
+        "topic_id": topic_id,
+        "indexed_articles": len(indexed_articles),
+        "stories": len(stories),
+        "saved_story_ids": saved_story_ids,
+    }
+
+
+def _fill_story_summaries_from_articles(story_ids: list[int]) -> None:
+    """Create immediate story text from the already generated article summaries.
+
+    Article translation and summarization are the only AI prompt in the fast
+    collection path. Story cards reuse those trusted summaries instead of
+    launching another, slower agent request.
+    """
+    if not story_ids:
+        return
+    with get_db() as db:
+        repository = StoryRepository(db)
+        for story_id in story_ids:
+            update = repository.get_latest_update(story_id)
+            if not update or update.summary:
+                continue
+            summaries = [
+                " ".join((article.summary or "").split())
+                for article in update.articles
+                if article.summary and article.summary.strip()
+            ]
+            if summaries:
+                update.summary = " ".join(dict.fromkeys(summaries))[:1400].rstrip()
+        db.commit()
 
 
 async def run_all_active_topics(limit_per_topic: int = 50) -> dict[str, Any]:

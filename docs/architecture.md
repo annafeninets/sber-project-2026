@@ -33,9 +33,11 @@ DiscoverySource.fetch
   → raw {url,title,summary,...}
   → downloader/trafilatura
   → language detection
-  → OpenCode translation when language != ru
+  → OpenCode translation + Russian summary in one request
   → URL + content-hash dedup
   → Article in PostgreSQL
+  → user-facing collection task completes
+  → semantic queue
   → BGE-M3 vector
   → Qdrant point with article_id
   → DBSCAN cluster
@@ -57,7 +59,12 @@ Refresh-токен случайный, хранится в браузере то
 
 ## Фоновые задачи
 
-API и worker используют один image, но разные команды. API ставит Celery task и быстро возвращает `202`. Worker подтверждает задачу после выполнения (`acks_late`) и обрабатывает по одной тяжёлой задаче на процесс (`worker_prefetch_multiplier=1`).
+API и workers используют один image, но разные команды. API ставит Celery task и быстро возвращает `202`.
+
+- `worker` слушает очередь `collection`: источники, извлечение, дедупликация, единый AI-запрос и сохранение;
+- `semantic-worker` слушает очередь `semantic`: BGE-M3, Qdrant, кластеризация и обновление сюжетов.
+
+После сохранения статей `worker` ставит продолжение в `semantic` и завершает пользовательскую задачу. Поэтому медленная CPU-модель не удерживает кнопку сбора и не блокирует следующий запрос. Обе очереди запускаются только после явного ручного действия; это не периодический сбор.
 
 В проекте нет Celery Beat и никакого встроенного расписания.
 

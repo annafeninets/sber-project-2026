@@ -14,19 +14,26 @@ from app.opencode_runner import (
     _run_opencode,
 )
 
-TRANSLATION_BATCH_SIZE = 2
+TRANSLATION_BATCH_SIZE = 4
 TRANSLATION_CONCURRENCY = 2
 MAX_TRANSLATION_CHARS = 1800
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 PROJECT_TMP_DIR = PROJECT_ROOT / ".tmp"
 TRANSLATION_PROMPT = (
-    "Read TRANSLATE.md and translation_input.json. Translate every item into Russian. "
+    "Read TRANSLATE.md and translation_input.json. Localize every item into Russian and summarize it in the same response. "
     "Return only the required JSON object, without Markdown or commentary. Never ask questions."
 )
 
 
 def translate_articles_to_russian(articles: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Translate extracted non-Russian articles in bounded OpenCode batches."""
+    """Translate when needed and summarize every article in one AI request.
+
+    The historical name remains as a compatibility wrapper for teammates'
+    branches and tests. Russian articles are intentionally accepted too:
+    their original title and body stay untouched while the same response
+    supplies ``summary_ru``. A foreign article receives translation and
+    summary together, so it never travels through two separate prompts.
+    """
     translated: list[dict[str, Any]] = []
     for offset in range(0, len(articles), TRANSLATION_BATCH_SIZE):
         translated.extend(_translate_batch(articles[offset : offset + TRANSLATION_BATCH_SIZE]))
@@ -160,21 +167,25 @@ def _parse_translations(value: str, expected_count: int) -> dict[int, dict[str, 
 
 def _apply_translation(article: dict[str, Any], translation: dict[str, str]) -> dict[str, Any]:
     result = dict(article)
-    result["title"] = translation["title"]
-    result["text"] = translation["text"]
+    source_language = article.get("original_language") or article.get("language") or "unknown"
+    if source_language != "ru":
+        result["title"] = translation["title"]
+        result["text"] = translation["text"]
     result["summary"] = translation["summary"]
     result["summary_generated_by"] = "ai"
     result["language"] = "ru"
-    result["original_language"] = article.get("original_language") or article.get("language") or "unknown"
+    result["original_language"] = source_language
     return result
 
 
 def _translation_instructions() -> str:
-    return """# Перевод новостей
+    return """# Перевод и краткое содержание новостей
 
-В `translation_input.json` находится массив статей. Переведи заголовок и текст каждой статьи на русский язык.
+В `translation_input.json` находится массив статей. За один проход подготовь русскую версию и краткое содержание каждой статьи.
 
 Требования:
+- если `source_language` равен `ru`, не переводи и не перефразируй заголовок и текст: верни их без смысловых изменений;
+- если статья не на русском, переведи её заголовок и текст;
 - сохрани все факты, имена, даты, числа и смысл исходника;
 - не добавляй факты, оценки, пояснения или выводы;
 - не сокращай перевод текста;

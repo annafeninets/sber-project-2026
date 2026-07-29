@@ -216,7 +216,16 @@ services:
 
   worker:
     <<: *app-base
-    command: ["celery", "-A", "app.worker.celery_app", "worker", "--loglevel=INFO", "--concurrency=1"]
+    command:
+      [
+        "celery",
+        "-A",
+        "app.worker.celery_app",
+        "worker",
+        "--loglevel=INFO",
+        "--concurrency=1",
+        "--queues=collection",
+      ]
     restart: unless-stopped
     depends_on:
       postgres:
@@ -231,6 +240,34 @@ services:
       - huggingface_cache:/home/app/.cache/huggingface
       - opencode_data:/home/app/.local/share/opencode
     stop_grace_period: 60s
+    networks: [backend]
+
+  semantic-worker:
+    <<: *app-base
+    command:
+      [
+        "celery",
+        "-A",
+        "app.worker.celery_app",
+        "worker",
+        "--loglevel=INFO",
+        "--concurrency=1",
+        "--queues=semantic",
+      ]
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      qdrant:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    volumes:
+      - huggingface_cache:/home/app/.cache/huggingface
+      - opencode_data:/home/app/.local/share/opencode
+    stop_grace_period: 90s
     networks: [backend]
 
   frontend:

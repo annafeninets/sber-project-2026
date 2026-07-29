@@ -247,6 +247,59 @@ async def test_discovery_links_new_and_existing_articles_before_indexing(monkeyp
     assert set(links) == {(7, 10), (7, 20)}
 
 
+@pytest.mark.asyncio
+async def test_fast_collection_returns_before_semantic_indexing(monkeypatch) -> None:
+    links: list[tuple[int, int]] = []
+
+    class FakeDiscovery:
+        async def discover(self, query=None, limit=80):
+            return [{"url": "https://example.com/new"}]
+
+    class FakeArticleRepository:
+        def __init__(self, db):
+            pass
+
+        def get_by_url(self, url):
+            return SimpleNamespace(id=20, language="ru")
+
+    class FakeTopicRepository:
+        def __init__(self, db):
+            pass
+
+        def link_article(self, topic_id, article_id):
+            links.append((topic_id, article_id))
+
+        def mark_run(self, topic_id):
+            pass
+
+    async def fake_process_articles(articles, **kwargs):
+        assert kwargs["enrich_articles"] is False
+        kwargs["article_saved_callback"](20)
+        return [{"id": 20, "title": "Новая статья", "summary_generated_by": "ai"}]
+
+    monkeypatch.setattr(pipeline, "DiscoveryService", FakeDiscovery)
+    monkeypatch.setattr(pipeline, "ArticleRepository", FakeArticleRepository)
+    monkeypatch.setattr(pipeline, "TopicRepository", FakeTopicRepository)
+    monkeypatch.setattr(pipeline, "get_db", lambda: nullcontext(object()))
+    monkeypatch.setattr(pipeline, "process_articles", fake_process_articles)
+    monkeypatch.setattr(
+        pipeline,
+        "_index_articles",
+        lambda articles: pytest.fail("semantic indexing must be deferred"),
+    )
+
+    result = await pipeline.run_discovery_cycle(
+        query="demo",
+        topic_id=7,
+        defer_semantic_processing=True,
+    )
+
+    assert result["article_ids"] == [20]
+    assert result["semantic_processing"] == "queued"
+    assert result["ai_summaries"] == 1
+    assert (7, 20) in links
+
+
 def test_update_article_importance_respects_auto_demoted_source_types(monkeypatch) -> None:
     """
     Обычный "живой" (не generic-search) source_type, автоматически внесённый

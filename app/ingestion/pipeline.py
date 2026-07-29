@@ -28,6 +28,7 @@ async def process_articles(
     articles: list[dict],
     progress_callback: ProgressCallback | None = None,
     article_saved_callback: ArticleSavedCallback | None = None,
+    enrich_articles: bool = True,
 ) -> list[dict]:
     """Full ingestion pipeline with duplicate protection"""
     processed: list[dict] = []
@@ -50,12 +51,12 @@ async def process_articles(
     _record_source_quality(quality_samples)
 
     russian_articles = [article for article in extracted_articles if article["language"] == "ru"]
-    foreign_articles = [article for article in extracted_articles if article["language"] != "ru"]
     for article in russian_articles:
         article["language"] = "ru"
 
-    # Publish Russian articles immediately. AI summaries are added later by the
-    # enrichment phase, so users do not wait for every model call before seeing news.
+    # Russian articles can be published before the AI call. Their short,
+    # deterministic fallback summary makes the feed useful immediately; the
+    # unified translation+summary request replaces it a little later.
     await asyncio.to_thread(
         _save_articles,
         russian_articles,
@@ -63,41 +64,66 @@ async def process_articles(
         progress_callback,
         article_saved_callback,
         progress_start=46,
-        progress_span=1,
+        progress_span=2,
+        enrich_articles=enrich_articles,
     )
 
-    translation_semaphore = asyncio.Semaphore(TRANSLATION_CONCURRENCY)
+    ai_semaphore = asyncio.Semaphore(TRANSLATION_CONCURRENCY)
 
-    async def translate_batch(batch: list[dict]) -> list[dict]:
-        async with translation_semaphore:
+    async def process_ai_batch(batch: list[dict]) -> list[dict]:
+        async with ai_semaphore:
             try:
-                logger.info(f"Translating {len(batch)} articles to Russian via OpenCode")
+                logger.info(f"Translating/summarizing {len(batch)} articles in one OpenCode request")
                 return await asyncio.to_thread(translate_articles_to_russian, batch)
             except Exception as exc:
-                logger.exception(f"Could not translate article batch; foreign text will not be published: {exc}")
+                logger.exception(
+                    "Could not translate/summarize article batch; Russian articles keep their "
+                    f"fallback summaries and foreign text will not be published: {exc}"
+                )
                 return []
 
-    translation_batches = [
-        foreign_articles[offset : offset + TRANSLATION_BATCH_SIZE]
-        for offset in range(0, len(foreign_articles), TRANSLATION_BATCH_SIZE)
+    ai_batches = [
+        extracted_articles[offset : offset + TRANSLATION_BATCH_SIZE]
+        for offset in range(0, len(extracted_articles), TRANSLATION_BATCH_SIZE)
     ]
-    if translation_batches:
-        _report(progress_callback, "translating", 50, f"Переводим статей: {len(foreign_articles)}")
-        translated_batches = await asyncio.gather(*(translate_batch(batch) for batch in translation_batches))
-        translated_articles = []
-        for translated_batch in translated_batches:
-            translated_articles.extend(translated_batch)
-        for article in translated_articles:
-            article["language"] = "ru"
-        await asyncio.to_thread(
-            _save_articles,
-            translated_articles,
-            processed,
+    if ai_batches:
+        _report(
             progress_callback,
-            article_saved_callback,
-            progress_start=52,
-            progress_span=16,
+            "processing_ai",
+            50,
+            f"Переводим и готовим краткие содержания: {len(extracted_articles)}",
         )
+        completed_batches = 0
+        tasks = [asyncio.create_task(process_ai_batch(batch)) for batch in ai_batches]
+        for task in asyncio.as_completed(tasks):
+            localized_articles = await task
+            completed_batches += 1
+            if localized_articles:
+                russian_updates = [
+                    article for article in localized_articles if article.get("original_language") == "ru"
+                ]
+                foreign_articles = [
+                    article for article in localized_articles if article.get("original_language") != "ru"
+                ]
+                if russian_updates:
+                    await asyncio.to_thread(_update_ai_summaries, russian_updates, processed)
+                if foreign_articles:
+                    await asyncio.to_thread(
+                        _save_articles,
+                        foreign_articles,
+                        processed,
+                        progress_callback,
+                        article_saved_callback,
+                        progress_start=50,
+                        progress_span=18,
+                        enrich_articles=enrich_articles,
+                    )
+            _report(
+                progress_callback,
+                "processing_ai",
+                50 + int((completed_batches / len(ai_batches)) * 18),
+                f"Готово AI-пакетов: {completed_batches} из {len(ai_batches)}",
+            )
 
     logger.info(f"Ingestion completed. Saved {len(processed)} new articles.")
     return processed
@@ -252,9 +278,14 @@ def _save_articles(
     article_saved_callback: ArticleSavedCallback | None,
     progress_start: int,
     progress_span: int,
+    enrich_articles: bool = True,
 ) -> None:
     total = max(len(articles), 1)
-    keywords_batch, entities_batch = _enrich_articles_batch([extracted.get("text") for extracted in articles])
+    if enrich_articles:
+        keywords_batch, entities_batch = _enrich_articles_batch([extracted.get("text") for extracted in articles])
+    else:
+        keywords_batch = [None] * len(articles)
+        entities_batch = [None] * len(articles)
 
     for position, extracted in enumerate(articles, start=1):
         url = extracted["url"]
@@ -331,6 +362,31 @@ def _save_articles(
             progress_start + int((position / total) * progress_span),
             f"Сохранено новых статей: {len(processed)}",
         )
+
+
+def _update_ai_summaries(localized_articles: list[dict], processed: list[dict]) -> None:
+    """Replace early fallback summaries without inserting duplicate articles."""
+    localized_by_url = {article["url"]: article for article in localized_articles if article.get("url")}
+    if not localized_by_url:
+        return
+
+    with get_db() as db:
+        repo = ArticleRepository(db)
+        updated_urls: set[str] = set()
+        for url, localized in localized_by_url.items():
+            db_article = repo.get_by_url(url)
+            if not db_article:
+                continue
+            db_article.summary = localized.get("summary") or db_article.summary
+            db_article.summary_generated_by = "ai"
+            updated_urls.add(url)
+        repo.commit()
+
+    for article in processed:
+        localized = localized_by_url.get(article.get("url"))
+        if localized and article.get("url") in updated_urls:
+            article["summary"] = localized.get("summary")
+            article["summary_generated_by"] = "ai"
 
 
 def _report(callback: ProgressCallback | None, phase: str, progress: int, message: str) -> None:
