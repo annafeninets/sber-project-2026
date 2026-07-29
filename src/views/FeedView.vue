@@ -2,7 +2,7 @@
 import { onBeforeUnmount, onMounted, computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
-  NSpace, NEmpty, NButton, NSpin, NInput, NSelect, NCheckbox, NDatePicker, NCard, useMessage,
+  NSpace, NEmpty, NButton, NSpin, NInput, NSelect, NCheckbox, NDatePicker, NCard, NAlert, useMessage,
 } from 'naive-ui'
 import AppLayout from '../components/AppLayout.vue'
 import NewsCard from '../components/NewsCard.vue'
@@ -22,6 +22,7 @@ const feed = computed(() => news.feedsByTopic[topicId.value] || { items: [], has
 
 const currentTopic = computed(() => topics.allTopics.find((t) => t.id === topicId.value))
 const waitingForNews = ref(false)
+const backgroundAiRunning = ref(false)
 const sources = ref([])
 const filters = ref({ q: '', source: null, sort: 'newest', importantOnly: false, dateRange: null })
 let pollingCancelled = false
@@ -41,6 +42,33 @@ async function loadMore() {
     await news.loadFeed(topicId.value)
   } catch (e) {
     message.error('Не удалось загрузить новости')
+  }
+}
+
+async function followAiUpdates(id, initialIds, taskIds) {
+  backgroundAiRunning.value = true
+  try {
+    for (let attempt = 0; attempt < 120 && !pollingCancelled && topicId.value === id; attempt += 1) {
+      await delay(2000)
+      try {
+        await news.syncLatest(id, apiFilters())
+      } catch (_) {
+        continue
+      }
+      if (taskIds.length > 0) {
+        try {
+          const statuses = await Promise.all(taskIds.map((taskId) => topics.collectionStatus(taskId)))
+          if (statuses.every((status) => ['success', 'failure', 'cancelled'].includes(status.status))) break
+        } catch (_) {}
+      }
+    }
+  } finally {
+    const newCount = (news.feedsByTopic[id]?.items || []).filter((item) => !initialIds.has(item.id)).length
+    backgroundAiRunning.value = false
+    if (!pollingCancelled && newCount > 0) {
+      try { sources.value = await topics.sources(id) } catch (_) {}
+      message.success(`Перевод готов: добавлено публикаций — ${newCount}`)
+    }
   }
 }
 
@@ -66,7 +94,14 @@ async function waitForNews({ startCollection = false } = {}) {
         if (job.status === 'success') {
           await applyFilters()
           sources.value = await topics.sources(topicId.value)
-          message.success(`Лента обновлена: найдено ${job.result?.matched_articles || 0} публикаций`)
+          const pendingAi = Number(job.result?.pending_ai_articles || 0)
+          if (pendingAi > 0) {
+            const initialIds = new Set(feed.value.items.map((item) => item.id))
+            message.success('Поиск завершён. Переводы будут добавляться в ленту по готовности.')
+            void followAiUpdates(topicId.value, initialIds, job.result?.ai_task_ids || [])
+          } else {
+            message.success(`Лента обновлена: найдено ${job.result?.matched_articles || 0} публикаций`)
+          }
           completed = true
           break
         }
@@ -141,6 +176,9 @@ onBeforeUnmount(() => {
       </div>
 
       <CollectionProgress v-if="currentJob && !['success'].includes(currentJob.status)" :job="currentJob" />
+      <NAlert v-else-if="backgroundAiRunning" type="info" title="Переводим найденные публикации">
+        Можно продолжать пользоваться сайтом — готовые новости будут появляться в ленте автоматически.
+      </NAlert>
 
       <NCard size="small" title="Поиск и фильтры">
         <NSpace align="center" :wrap="true">
@@ -156,10 +194,10 @@ onBeforeUnmount(() => {
 
       <NEmpty
         v-if="!feed.error && feed.items.length === 0"
-        :description="waitingForNews ? 'Новые публикации появятся здесь сразу после обработки каждого пакета…' : 'Ничего не найдено. Измените фильтры или запустите ручное обновление.'"
+        :description="waitingForNews || backgroundAiRunning ? 'Новые публикации появятся здесь сразу после обработки каждого пакета…' : 'Ничего не найдено. Измените фильтры или запустите ручное обновление.'"
       >
         <template #extra>
-          <NSpin v-if="waitingForNews" size="small" />
+          <NSpin v-if="waitingForNews || backgroundAiRunning" size="small" />
           <NButton v-else @click="waitForNews({ startCollection: true })">Искать новости</NButton>
         </template>
       </NEmpty>
